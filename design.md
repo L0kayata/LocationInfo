@@ -35,6 +35,7 @@
   - 界面：`*Route`（连接 ViewModel 与状态收集）+ `*Screen`（无状态可预览 Composable）
   - 导航键：`*NavKey`（实现 `NavKey` 并标注 `@Serializable`）
 - **Git 提交规范**：遵循 Conventional Commits（`feat:`、`fix:`、`refactor:`、`docs:`、`test:`、`chore:`），保持原子化提交；严禁提交 `local.properties`、构建产物与个人密钥。
+- **文档维护约定**：设计文档始终只保留最新修正后的版本内容，直接原地更新，不保留旧版方案、历史变更日志或废弃对比说明，避免冗余无效信息。
 - **开源协议合规**：项目根目录保留官方 [LICENSE](./LICENSE)（MPL-2.0）；采用文件级弱 Copyleft 策略——对本项目已有源文件的修改需继续按 MPL-2.0 开源，同时依据 Larger Work 条款天然兼容并合法链接闭源 Google Play Services 客户端 SDK（`play-services-location`）。
 
 ---
@@ -248,7 +249,7 @@ app/src/main/kotlin/com/l0kayata/locationinfo/
 │   └── ui/                             # 通用 Material 3 组件（InfoCard / KeyValueRow / StatusBadge / EmptyPermissionView）
 ├── data/
 │   ├── model/
-│   │   ├── GnssModels.kt               # LocationSnapshot / SatelliteInfo / NmeaRecord / RawMeasurementSnapshot
+│   │   ├── GnssModels.kt               # LocationSnapshot / SatelliteSignalInfo / NmeaRecord / RawMeasurementSnapshot
 │   │   ├── WifiModels.kt               # ConnectedWifiInfo / WifiApInfo / WifiScanState
 │   │   └── CellModels.kt               # SimSlotInfo / CellTowerInfo (sealed: Nr/Lte/Wcdma/Gsm/Unknown)
 │   ├── source/
@@ -283,23 +284,24 @@ app/src/main/kotlin/com/l0kayata/locationinfo/
 | **顶层 Tab 4** | `CellKey` | 基站主页 | SIM 槽位选择 + 服务小区与邻区列表 |
 | **二级详情** | `NmeaStreamKey` | NMEA 实时流 | 支持按句型（GGA/RMC/GSA/GSV）筛选、暂停与清空 |
 | **二级详情** | `GnssRawKey` | 原始观测值页 | `GnssClock` 与每颗卫星的 `GnssMeasurement` 完整字段 |
-| **二级详情** | `SatelliteDetailKey(constellation, svid)` | 单颗卫星详情 | 单星载噪比、基带 CN0、频点、星历/历书等详情 |
+| **二级详情** | `SatelliteDetailKey(constellation, svid)` | 单颗物理卫星聚合详情 | 上方展示该物理卫星共用信息（星座、SVID、仰角、方位角、星历/历书），下方聚合展示当前追踪到的所有载波频点信号（如 L1/L5 各自的 CN0、基带 CN0、载频 Hz、Used in Fix） |
 | **二级详情** | `WifiApDetailKey(bssid)` | 单个 AP 详情 | 完整频宽、中心频点、Capability、MLO 与测距能力 |
-| **二级详情** | `CellDetailKey(subId, cellKey)` | 单个基站详情 | 完整小区标识、频段、多维信号指标与时间同步参数 |
+| **二级详情** | `CellDetailKey(subId, cellKey)` | 单个基站详情 | 完整小区标识、频段、多维信号指标与时间同步参数；若目标小区切出当前列表，展示友好空态/最后快照提示 |
 
 - **优雅交互**：仅在 4 个顶层 Tab 页面显示底部 `NavigationBar`；进入二级详情页时自动隐藏底栏并展示带返回键的 `TopAppBar`，支持 Android 15 预测性返回手势（Predictive Back）。
 
 ### 6.2 权限与系统环境模块（`core/permission`）
 
-- 统一管理 3 组运行时权限状态（`FINE_LOCATION`、`COARSE_LOCATION`、`READ_PHONE_STATE`）以及硬件开关状态（系统位置服务总开关 `LocationManager.isLocationEnabled`、Wi-Fi 开关 `WifiManager.isWifiEnabled`）。
-- 权限缺失时，不弹窗骚扰或直接崩溃，而是在对应模块内以清晰的 **内联权限引导卡片** 展示缺失权限原因、一键授权按钮，以及永久拒绝后跳转系统应用设置页的快捷入口。
+- 统一管理全部运行时权限（`ACCESS_FINE_LOCATION`、`ACCESS_COARSE_LOCATION`、`READ_PHONE_STATE`）以及硬件开关状态（系统位置服务总开关 `LocationManager.isLocationEnabled`、Wi-Fi 开关 `WifiManager.isWifiEnabled`）。
+- **全局一次性申请**：不分模块拆分请求流程，通过单次 `RequestMultiplePermissions` 一键申请全部未授予的运行时权限；缺失权限时使用全局统一的 **内联权限引导条/卡片** 提示原因、一键授权及永久拒绝后跳转系统应用设置页的快捷入口。
+- **精确位置校验与部分授权守卫**：定位/GNSS/Wi-Fi 扫描与基站采集严格校验 `ACCESS_FINE_LOCATION`（仅授予大致位置时引导升级为精确位置）；用户若仅部分授权（如授予位置但拒绝 `READ_PHONE_STATE`），各 `DataSource` 订阅前自行守卫所需权限，未受影响的模块正常运行、缺权模块优雅降级，杜绝 `SecurityException`。
 - 每次 `ON_RESUME` 自动重新校验权限与系统开关，保证从系统设置返回后即时生效。
 
 ### 6.3 概览模块（`feature/overview`）
 
 作为应用默认首屏，提供一屏掌握全局的仪表盘视图：
 - **状态条**：权限完整性、系统位置开关、Wi-Fi 开关、GMS 可用状态。
-- **GNSS 摘要卡**：Framework GPS 与 GMS Fused 最新经纬度、水平精度、位置偏差距离（米，使用 `Location.distanceBetween` 计算）、已用/可见卫星数。
+- **GNSS 摘要卡**：Framework GPS 与 GMS Fused 最新经纬度、水平精度、位置偏差距离（米，使用 `Location.distanceBetween` 计算）、已用/可见物理卫星数（按 `(constellation, svid)` 去重）及追踪信号总数。
 - **Wi-Fi 摘要卡**：当前已连接 SSID / BSSID / RSSI / Wi-Fi 标准，以及周边扫描到的 AP 总数。
 - **基站摘要卡**：各激活 SIM 卡运营商、网络制式（5G NR / 4G LTE 等）、主服务小区 ID（NCI/CI）与 RSRP。
 - 点击任意摘要卡可直接切换至对应底部 Tab 查看完整详情。
@@ -347,9 +349,12 @@ data class LocationSnapshot(
    - 当设备缺少 GMS 或服务版本异常时，`GMS_FUSED` 清晰呈现 `Unavailable(reason)` 状态。
 2. **GNSS 硬件能力与状态栏**：
    - 读取 `GnssCapabilities`、`gnssHardwareModelName`、`gnssYearOfHardware` 与 TTFF（首次定位时间）。
-3. **卫星状态列表（`GnssStatus`）**：
-   - 支持按星座（GPS / BDS / GLONASS / Galileo / QZSS / NavIC / SBAS）筛选、按 `cn0DbHz` 或 `usedInFix` 排序。
-   - 展示星座徽标、SVID、载频频段（如 L1/L5/B1I/B1C/B2a 映射）、CN0、仰角/方位角、入算状态（Used in Fix）。
+3. **卫星信号列表（`GnssStatus`）**：
+   - `GnssStatus` 按载波信号维度建模为 `SatelliteSignalInfo`（同一物理卫星在双频/多频下分别呈现对应频点行，如 GPS L1/L5、北斗 B1I/B1C/B2a）。
+   - `LazyColumn` 使用在映射层生成的防碰撞唯一 `signalKey`（`constellation + svid + carrierFrequencyKhz + occurrenceIndex`，`hasCarrierFrequencyHz == false` 时频点为 `null`，同帧重复项按顺序附加 `occurrenceIndex`），杜绝双频及异常 HAL 下的重复 key 崩溃。
+   - 顶部统计明确区分 **已用/可见物理卫星数**（按 `(constellation, svid)` 去重）与 **追踪信号总数**（原始 `GnssStatus` 条目数）。
+   - 支持按星座（GPS / BDS / GLONASS / Galileo / QZSS / NavIC / SBAS）筛选、按 `cn0DbHz` 或 `usedInFix` 排序；展示星座徽标、SVID、载频频段、CN0、仰角/方位角、入算状态（Used in Fix）。
+   - 点击任意信号行跳转至 `SatelliteDetailKey(constellation, svid)`，聚合查看该物理卫星的全部频点信号对比与共用星历/历书信息。
 4. **二级详情入口**：
    - **NMEA 实时流**：独立页面订阅 `OnNmeaMessageListener`（按需订阅，未打开页面时不消耗性能），支持句型过滤与暂停浏览。
    - **GNSS Raw Measurements**：独立页面订阅 `GnssMeasurementsEvent`（按需订阅），展示 `GnssClock` 与原始观测卫星指标。
@@ -417,17 +422,23 @@ sealed interface CellTowerInfo {
     val connectionStatusLabel: String
     val mcc: String?
     val mnc: String?
-    val signalDbm: Int
-    val signalLevel: Int
+    val signalDbm: Int?             // CellInfo.UNAVAILABLE 清洗为 null
+    val signalLevel: Int            // 0..4（SIGNAL_STRENGTH_NONE_OR_UNKNOWN..GREAT）
     val timestampMillis: Long
 
-    data class Nr(/* nci, pci, tac, nrarfcn, bands, ssRsrp, ssRsrq, ssSinr, csiRsrp ... */) : CellTowerInfo
-    data class Lte(/* ci, pci, tac, earfcn, bandwidthKhz, bands, rsrp, rsrq, rssnr, rssi, ta ... */) : CellTowerInfo
-    data class Wcdma(/* cid, lac, psc, uarfcn, rscp, ecNo ... */) : CellTowerInfo
-    data class Gsm(/* cid, lac, bsic, arfcn, rssi, ta ... */) : CellTowerInfo
+    data class Nr(/* nci: Long?, pci/tac/nrarfcn/ssRsrp/ssRsrq/ssSinr/csiRsrp...: Int? */) : CellTowerInfo
+    data class Lte(/* ci/pci/tac/earfcn/bandwidthKhz/rsrp/rsrq/rssnr/rssi/ta...: Int? */) : CellTowerInfo
+    data class Wcdma(/* cid/lac/psc/uarfcn/rscp/ecNo...: Int? */) : CellTowerInfo
+    data class Gsm(/* cid/lac/bsic/arfcn/rssi/ta...: Int? */) : CellTowerInfo
     data class Other(val typeName: String, val summary: String, /* ... */) : CellTowerInfo
 }
 ```
+
+- **哨兵值统一清洗**：在 `AndroidCellDataSource` 映射层将所有返回 `CellInfo.UNAVAILABLE`（`Int`）及 `CellInfo.UNAVAILABLE_LONG`（`Long`，如 5G `nci`）的标识与信号字段统一转为 `null`；`mcc`/`mnc` 仅使用可空现代 API `mccString`/`mncString`。排序时 `signalDbm == null` 置底，UI 显示 `—`。
+- **`cellKey` 稳定生成与防碰撞规则**：
+  - **有全局 ID**：`"{rat}:id:{mcc}_{mnc}:{nci/ci/cid}:{arfcn}"`（缺失字段以 `_` 占位，兼顾跨制式/跨 PLMN 与 CA 多载波区分）；
+  - **邻区兜底（无全局 ID）**：按制式取物理标识与频点——NR `nr:phy:{nrarfcn}:{pci}`、LTE `lte:phy:{earfcn}:{pci}`、WCDMA `wcdma:phy:{uarfcn}:{psc}`、GSM `gsm:phy:{arfcn}:{bsic}`、Other `other:{typeName}`（缺失以 `_` 占位）；
+  - **防碰撞兜底**：单帧映射内若相同基础 key 重复出现，按序追加 `#{index}`（首条无后缀），确保 `LazyColumn(key = { it.cellKey })` 在 Modem 异常上报或缺失物理标识时永不崩溃。
 
 #### 功能设计
 1. **多 SIM 切换栏**：通过 `SubscriptionManager.activeSubscriptionInfoList` 动态生成 SIM1 / SIM2 选择标签（单卡时直接展示运营商与制式概览），切换时通过 `flatMapLatest` 绑定对应 `subId` 的 `TelephonyManager`。
