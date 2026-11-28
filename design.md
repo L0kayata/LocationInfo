@@ -258,7 +258,8 @@ app/src/main/kotlin/com/l0kayata/locationinfo/
 │   ├── model/
 │   │   ├── GnssModels.kt               # LocationSnapshot / SatelliteSignalInfo / NmeaRecord / RawMeasurementSnapshot
 │   │   ├── GnssMappers.kt              # 纯 Kotlin 频段解析、防碰撞 signalKey 生成、NMEA 解析与格式化
-│   │   ├── WifiModels.kt               # ConnectedWifiInfo / WifiApInfo / WifiScanState
+│   │   ├── WifiModels.kt               # ConnectedWifiInfo / WifiApInfo / WifiScanState / WifiMloLinkInfo
+│   │   ├── WifiMappers.kt              # 纯 Kotlin 频段/信道换算、WifiSsid 解码、BSSID 归一化与去重
 │   │   └── CellModels.kt               # SimSlotInfo / CellTowerInfo (sealed: Nr/Lte/Wcdma/Gsm/Unknown)
 │   ├── source/
 │   │   ├── AndroidLocationDataSource.kt
@@ -404,11 +405,14 @@ data class WifiApInfo(
 ```
 
 #### 功能设计
-1. **当前连接卡片**：通过 `ConnectivityManager` 的 `NetworkCallback(FLAG_INCLUDE_LOCATION_INFO)` 实时推送，自动响应 Wi-Fi 切换、断开与重连。
+1. **当前连接卡片**：
+   - 通过 `ConnectivityManager` 的 `NetworkCallback(FLAG_INCLUDE_LOCATION_INFO)` 实时推送（请求移除 `NET_CAPABILITY_INTERNET` 以兼容无外网局域网 AP，并以 `LinkedHashMap<Network, ConnectedWifiInfo>` 追踪活跃链路避免 Make-Before-Break 漫游时被旧链路 `onLost` 误清）。
+   - 当精确位置权限或系统位置开关变更时自动重建 `NetworkCallback` 订阅，立即解除系统对 SSID（`<unknown ssid>`）与 BSSID（`02:00:00:00:00:00`）的脱敏遮蔽；Wi-Fi 7 场景下同时展示 `apMldMacAddress` 与各 `MloLink` 链路参数。
+   - 硬件能力区通过 `WifiManager` 与 `PackageManager.FEATURE_WIFI_RTT` 展示支持频段、Wi-Fi 6/7、RTT 与系统扫描限流状态（`isScanThrottleEnabled`）。
 2. **周边扫描列表**：
-   - 通过 `WifiManager.registerScanResultsCallback` 被动实时接收所有系统扫描结果，并首次订阅时立即发射 `wifiManager.scanResults` 缓存快照。
-   - 提供顶部 **手动扫描按钮**，调用 `wifiManager.startScan()` 并反馈是否被系统限流（Android 前台限流策略提示）与最近扫描时间戳。
-   - 支持按频段（全部 / 2.4G / 5G / 6G）筛选与按 RSSI / 频点排序；点击任意 AP 进入 `WifiApDetailKey` 查看完整字段。
+   - 通过 `WifiManager.registerScanResultsCallback` 被动实时接收所有系统扫描结果，并首次订阅时立即发射 `wifiManager.scanResults` 缓存快照；SSID 通过 `ScanResult.wifiSsid.bytes` 按 UTF-8 解码（非 UTF-8 回退十六进制），同帧重复 BSSID 按更新时间戳/信号强度去重并生成防碰撞 `apKey`。
+   - 提供顶部与列表区 **手动扫描按钮**，调用 `wifiManager.startScan()`（Android 15 暂无非废弃公开替代 API，仅局部作用域抑制告警）并结合 `isScanThrottleEnabled` 实时反馈扫描中、系统限流（前台每 2 分钟最多 4 次）与最近扫描时间戳。
+   - 支持按频段（全部 / 2.4G / 5G / 6G，含各频段计数）筛选与按 RSSI / 频点 / SSID 排序；点击任意 AP（或当前连接卡片）进入 `WifiApDetailKey` 查看完整字段、MLO 链路与当前连接链路状态，目标 AP 暂离最新扫描帧时保留最后快照并标注状态。
 
 ### 6.6 基站与蜂窝模块（`feature/cell`）
 
