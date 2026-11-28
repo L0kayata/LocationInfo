@@ -1,0 +1,132 @@
+package com.l0kayata.locationinfo.feature.overview
+
+import com.l0kayata.locationinfo.core.model.GmsAvailabilityStatus
+import com.l0kayata.locationinfo.core.model.PermissionState
+import com.l0kayata.locationinfo.core.permission.PermissionRepository
+import com.l0kayata.locationinfo.data.repository.CellOverviewSummary
+import com.l0kayata.locationinfo.data.repository.CellRepository
+import com.l0kayata.locationinfo.data.repository.GnssOverviewSummary
+import com.l0kayata.locationinfo.data.repository.GnssRepository
+import com.l0kayata.locationinfo.data.repository.WifiOverviewSummary
+import com.l0kayata.locationinfo.data.repository.WifiRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class OverviewViewModelTest {
+
+    private val testDispatcher = StandardTestDispatcher()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun uiState_combinesRepositoriesAndUpdatesOnPermissionChange() = runTest(testDispatcher) {
+        val permRepo = FakePermissionRepository(
+            PermissionState(
+                hasFineLocation = false,
+                hasCoarseLocation = false,
+                hasReadPhoneState = false,
+                isLocationEnabled = true,
+                isWifiEnabled = true,
+                gmsStatus = GmsAvailabilityStatus.Available,
+            ),
+        )
+        val gnssRepo = FakeGnssRepository(
+            GnssOverviewSummary(
+                frameworkGpsSummary = "31.2304, 121.4737",
+                usedSatellites = 12,
+                visibleSatellites = 20,
+                trackedSignals = 34,
+                isImplemented = true,
+            ),
+        )
+        val wifiRepo = FakeWifiRepository(
+            WifiOverviewSummary(
+                connectedSummary = "Lab-5G (-54 dBm)",
+                scannedApCount = 15,
+                isImplemented = true,
+            ),
+        )
+        val cellRepo = FakeCellRepository(
+            CellOverviewSummary(
+                activeSimSummary = "SIM1 5G SA",
+                servingCellSummary = "NCI 123456 (-88 dBm)",
+                isImplemented = true,
+            ),
+        )
+
+        val viewModel = OverviewViewModel(permRepo, gnssRepo, wifiRepo, cellRepo)
+
+        val collectJob = backgroundScope.launch {
+            viewModel.uiState.collect {}
+        }
+        advanceUntilIdle()
+
+        assertEquals("31.2304, 121.4737", viewModel.uiState.value.gnssSummary.frameworkGpsSummary)
+        assertEquals(15, viewModel.uiState.value.wifiSummary.scannedApCount)
+        assertEquals("SIM1 5G SA", viewModel.uiState.value.cellSummary.activeSimSummary)
+        assertEquals(false, viewModel.uiState.value.permissionState.allRequiredPermissionsGranted)
+
+        permRepo.emit(
+            PermissionState(
+                hasFineLocation = true,
+                hasCoarseLocation = true,
+                hasReadPhoneState = true,
+                isLocationEnabled = true,
+                isWifiEnabled = true,
+                gmsStatus = GmsAvailabilityStatus.Available,
+            ),
+        )
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.permissionState.allRequiredPermissionsGranted)
+        collectJob.cancel()
+    }
+}
+
+private class FakePermissionRepository(
+    initial: PermissionState,
+) : PermissionRepository {
+    private val state = MutableStateFlow(initial)
+    override val permissionState: StateFlow<PermissionState> = state.asStateFlow()
+
+    override fun refresh() = Unit
+
+    fun emit(newState: PermissionState) {
+        state.value = newState
+    }
+}
+
+private class FakeGnssRepository(initial: GnssOverviewSummary) : GnssRepository {
+    override val overviewSummary: StateFlow<GnssOverviewSummary> = MutableStateFlow(initial)
+}
+
+private class FakeWifiRepository(initial: WifiOverviewSummary) : WifiRepository {
+    override val overviewSummary: StateFlow<WifiOverviewSummary> = MutableStateFlow(initial)
+}
+
+private class FakeCellRepository(initial: CellOverviewSummary) : CellRepository {
+    override val overviewSummary: StateFlow<CellOverviewSummary> = MutableStateFlow(initial)
+}
