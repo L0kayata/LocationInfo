@@ -13,7 +13,7 @@
 2. **极简优雅（Zero Bloat）**：单 Gradle 模块、无注解处理器/KSP 依赖、无重型第三方框架；用 Kotlin 协程冷流（`callbackFlow`）统一封装所有系统监听器，天然实现按需启停与防泄漏。
 3. **纯净单向数据流（UDF）**：状态向下流动，事件向上传递；UI 层仅渲染不可变状态快照（`StateFlow`），不包含任何 Android 系统服务调用逻辑。
 4. **聚焦核心（Focused Scope）**：优先保证实时采集的准确性、完整性与可读性；暂不引入后台录制、离线回放、Canvas 复杂绘图、导出工具等非核心模块，但通过清晰的接口抽象预留自然扩展点。
-5. **真机安全调试（Safe Device Testing）**：主力测试真机为临时 Root 设备，调试与验证过程必须严格谨慎，严禁执行重启（如 `adb reboot`）、修改系统分区/系统级配置或任何高危操作，所有调试行为仅专注于本 App 本身的安装、运行、界面与日志验证。
+5. **真机安全调试与人工协同（Safe Device Testing）**：主力测试真机为临时 Root 设备，调试与验证过程必须严格谨慎，严禁执行重启（如 `adb reboot`）、修改系统分区/系统级配置或任何高危操作，所有调试行为仅专注于本 App 本身的安装、运行、界面与日志验证；此外，OriginOS 对系统权限弹窗、USB 安装确认框及系统设置页等受保护界面会拦截模拟点击，凡调试中弹出此类弹窗或需要变更系统设置时，必须在 Agent 界面立即明确提醒用户手动点击操作，不得静默卡死或盲目重试。
 
 ### 1.2 现代 API 强制约定（禁止废弃 API）
 
@@ -217,6 +217,9 @@ sequenceDiagram
   - `GnssStatus`、`Location`、`WifiInfo`、`CellInfo` 均按最新状态覆盖（`conflate()`），始终保证 UI 渲染最新值。
 - **防级联超时与按需释放**：
   - `ViewModel` 统一使用 `SharingStarted.WhileSubscribed(5_000)`；`Repository` 底层共享流采用短窗口（如 `WhileSubscribed(1_000)`）承接 Tab 瞬时切换，派生摘要流使用 `WhileSubscribed(0)`，避免多层 `5s` 叠加导致退后台释放延迟。
+- **GNSS 引擎共享保活（真机验证结论）**：
+  - Android 15 实机上 `GnssStatus.Callback` 与 `OnNmeaMessageListener` 属于被动监听器，自身不会拉起或维持 GNSS 硬件运行；若在进入 `SatelliteDetailScreen` 或 `NmeaStreamScreen` 后上游 `FRAMEWORK_GPS` 超时释放，卫星状态与 NMEA 流将在约 6 秒后中断（而 `GnssMeasurementsEvent` 可独立维持硬件采集）。
+  - 因此 `DefaultGnssRepository` 维护单一共享的内部 `gpsEngineFlow`（`WhileSubscribed(0, replayExpirationMillis = 0)`），由 `FRAMEWORK_GPS`、`gnssStatus` 与 `observeNmeaStream()` 共同复用同一条 `LocationManager.GPS_PROVIDER` 注册：既保证进入二级详情页后持续实时更新、不重复注册 GPS 监听，又保证点击暂停或退后台后立即彻底释放硬件。
 - **采集总开关与局部开关**：
   - 每个模块支持 **暂停 / 恢复（Pause / Resume）** 开关：暂停时通过 `flatMapLatest` 立即取消上游 `callbackFlow`，真正释放底层传感器/回调，而非仅冻结界面显示。
 
