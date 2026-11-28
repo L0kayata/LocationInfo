@@ -27,10 +27,10 @@ import com.l0kayata.locationinfo.core.permission.rememberPermissionActions
 import com.l0kayata.locationinfo.di.LocalAppContainer
 import com.l0kayata.locationinfo.feature.cell.CellDetailScreen
 import com.l0kayata.locationinfo.feature.cell.CellRoute
-import com.l0kayata.locationinfo.feature.gnss.GnssRawScreen
+import com.l0kayata.locationinfo.feature.gnss.GnssRawRoute
 import com.l0kayata.locationinfo.feature.gnss.GnssRoute
-import com.l0kayata.locationinfo.feature.gnss.NmeaStreamScreen
-import com.l0kayata.locationinfo.feature.gnss.SatelliteDetailScreen
+import com.l0kayata.locationinfo.feature.gnss.NmeaStreamRoute
+import com.l0kayata.locationinfo.feature.gnss.SatelliteDetailRoute
 import com.l0kayata.locationinfo.feature.overview.OverviewRoute
 import com.l0kayata.locationinfo.feature.wifi.WifiApDetailScreen
 import com.l0kayata.locationinfo.feature.wifi.WifiRoute
@@ -110,10 +110,12 @@ fun AppNavHost(
                 }
                 entry<GnssKey> {
                     GnssRoute(
-                        permissionState = permissionState,
                         permissionActions = permissionActions,
                         onOpenNmeaStream = { backStack.add(NmeaStreamKey) },
                         onOpenGnssRaw = { backStack.add(GnssRawKey) },
+                        onOpenSatelliteDetail = { constellation, svid ->
+                            backStack.add(SatelliteDetailKey(constellation = constellation, svid = svid))
+                        },
                     )
                 }
                 entry<WifiKey> {
@@ -129,13 +131,13 @@ fun AppNavHost(
                     )
                 }
                 entry<NmeaStreamKey> {
-                    NmeaStreamScreen(onNavigateBack = navigateBack)
+                    NmeaStreamRoute(onNavigateBack = navigateBack)
                 }
                 entry<GnssRawKey> {
-                    GnssRawScreen(onNavigateBack = navigateBack)
+                    GnssRawRoute(onNavigateBack = navigateBack)
                 }
                 entry<SatelliteDetailKey> { key ->
-                    SatelliteDetailScreen(
+                    SatelliteDetailRoute(
                         constellation = key.constellation,
                         svid = key.svid,
                         onNavigateBack = navigateBack,
