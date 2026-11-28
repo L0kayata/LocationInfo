@@ -33,7 +33,7 @@
   - 数据源：`*DataSource`（接口）+ `Android*DataSource` / `Gms*DataSource`（实现）
   - 仓库：`*Repository`（接口）+ `Default*Repository`（实现）
   - 界面：`*Route`（连接 ViewModel 与状态收集）+ `*Screen`（无状态可预览 Composable）
-  - 导航键：`*NavKey`（实现 `NavKey` 并标注 `@Serializable`）
+  - 导航键：`*Key`（实现 `AppNavKey : NavKey` 并标注 `@Serializable`）
 - **Git 提交规范**：遵循 Conventional Commits（`feat:`、`fix:`、`refactor:`、`docs:`、`test:`、`chore:`），保持原子化提交；严禁提交 `local.properties`、构建产物与个人密钥。
 - **文档维护约定**：设计文档始终只保留最新修正后的版本内容，直接原地更新，不保留旧版方案、历史变更日志或废弃对比说明，避免冗余无效信息。
 - **开源协议合规**：项目根目录保留官方 [LICENSE](./LICENSE)（MPL-2.0）；采用文件级弱 Copyleft 策略——对本项目已有源文件的修改需继续按 MPL-2.0 开源，同时依据 Larger Work 条款天然兼容并合法链接闭源 Google Play Services 客户端 SDK（`play-services-location`）。
@@ -83,6 +83,7 @@
 
 ### 3.2 本地调试与验证环境
 - **主力真机**：iQOO Z10x（`V2445A` / OriginOS 5 / Android 15 API 35 / `arm64-v8a` / `1080×2408` `480 dpi`）
+- **本地模拟器**：Android Studio AVD `Medium_Phone_API_37.0`（`google_apis_playstore` / `x86_64` / `1080×2400` `420 dpi`；若 Windows Hyper-V 保留端口段覆盖默认 `5554–5584`，启动时使用 `-ports 5620,5621` 避让）
 - **本地 SDK**：`D:\Software\Android\Sdk`（`android-36`、`android-37.0`、`build-tools 36.0.0`、`platform-tools 37.0.3`）
 - **辅助工具**：Android Studio Rabbit 2（`2026.2.2 Patch 1`）与 Android CLI（`android build` / `android run` / `android layout` / `android screen` / `android preview`）
 
@@ -293,9 +294,9 @@ app/src/main/kotlin/com/l0kayata/locationinfo/
 ### 6.2 权限与系统环境模块（`core/permission`）
 
 - 统一管理全部运行时权限（`ACCESS_FINE_LOCATION`、`ACCESS_COARSE_LOCATION`、`READ_PHONE_STATE`）以及硬件开关状态（系统位置服务总开关 `LocationManager.isLocationEnabled`、Wi-Fi 开关 `WifiManager.isWifiEnabled`）。
-- **全局一次性申请**：不分模块拆分请求流程，通过单次 `RequestMultiplePermissions` 一键申请全部未授予的运行时权限；缺失权限时使用全局统一的 **内联权限引导条/卡片** 提示原因、一键授权及永久拒绝后跳转系统应用设置页的快捷入口。
+- **全局一次性申请**：不分模块拆分请求流程，通过单次 `RequestMultiplePermissions` 一键申请全部未授予的运行时权限（遵循 Android 12+ 规则：申请或升级 `ACCESS_FINE_LOCATION` 时同时携带 `ACCESS_COARSE_LOCATION`）；缺失权限时使用全局统一的 **内联权限引导条/卡片** 提示原因、一键授权及永久拒绝后跳转系统应用设置页的快捷入口（永久拒绝判定仅检查尚未授予的核心权限 `ACCESS_FINE_LOCATION` / `READ_PHONE_STATE`，避免仅授予大致位置时误判）。
 - **精确位置校验与部分授权守卫**：定位/GNSS/Wi-Fi 扫描与基站采集严格校验 `ACCESS_FINE_LOCATION`（仅授予大致位置时引导升级为精确位置）；用户若仅部分授权（如授予位置但拒绝 `READ_PHONE_STATE`），各 `DataSource` 订阅前自行守卫所需权限，未受影响的模块正常运行、缺权模块优雅降级，杜绝 `SecurityException`。
-- 每次 `ON_RESUME` 自动重新校验权限与系统开关，保证从系统设置返回后即时生效。
+- **实时与生命周期同步**：每次 `ON_RESUME` 自动重新校验权限与系统开关，并在前台活跃期间通过 `callbackFlow` + `Context.RECEIVER_NOT_EXPORTED` 监听 `LocationManager.MODE_CHANGED_ACTION` 与 `WifiManager.WIFI_STATE_CHANGED_ACTION`，实现开关切换即时响应且退后台自动解绑。
 
 ### 6.3 概览模块（`feature/overview`）
 
@@ -462,7 +463,7 @@ sealed interface CellTowerInfo {
 
 | 阶段 | 交付内容 | 验证标准 |
 | :--- | :--- | :--- |
-| **Phase 1：骨架与核心基础设施** | 权限声明、GMS 依赖接入、`AppContainer`、4-Tab + Navigation 3 导航框架、权限管理模块、通用 UI 组件 | 项目编译通过，真机可完成 4-Tab 切换与运行时权限申请流程 |
+| **Phase 1：骨架与核心基础设施** | 权限声明、GMS 依赖接入、`AppContainer`、4-Tab + Navigation 3 导航框架、权限管理模块、通用 UI 组件 | 项目编译通过，真机或模拟器可完成 4-Tab 切换、二级详情页返回与运行时权限申请流程 |
 | **Phase 2：GNSS 与双源定位模块** | `AndroidLocationDataSource`、`GmsLocationDataSource`、`GnssRepository`、GNSS 主页与 NMEA/Raw/卫星详情页 | 真机验证 Framework 与 GMS 双源坐标对比、卫星列表、`isMock` 标记与 NMEA/Raw 实时流 |
 | **Phase 3：Wi-Fi 模块** | `AndroidWifiDataSource`、`WifiRepository`、Wi-Fi 主页与 AP 详情页 | 真机验证当前连接 Wi-Fi 信息、周边扫描列表、手动刷新与频段筛选 |
 | **Phase 4：基站模块与概览聚合** | `AndroidCellDataSource`、`CellRepository`、基站主页与详情页、概览页全量数据聚合 | 真机验证多 SIM 切换、5G NR/4G LTE 主小区与邻区展示及概览联动 |
