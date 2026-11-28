@@ -1,0 +1,51 @@
+package com.l0kayata.locationinfo.di
+
+import android.content.Context
+import androidx.compose.runtime.staticCompositionLocalOf
+import com.l0kayata.locationinfo.core.permission.DefaultPermissionRepository
+import com.l0kayata.locationinfo.core.permission.PermissionRepository
+import com.l0kayata.locationinfo.data.repository.CellRepository
+import com.l0kayata.locationinfo.data.repository.DefaultCellRepository
+import com.l0kayata.locationinfo.data.repository.DefaultGnssRepository
+import com.l0kayata.locationinfo.data.repository.DefaultWifiRepository
+import com.l0kayata.locationinfo.data.repository.GnssRepository
+import com.l0kayata.locationinfo.data.repository.WifiRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+
+interface AppContainer {
+    val permissionRepository: PermissionRepository
+    val gnssRepository: GnssRepository
+    val wifiRepository: WifiRepository
+    val cellRepository: CellRepository
+}
+
+class DefaultAppContainer(
+    applicationContext: Context,
+) : AppContainer {
+    private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    override val permissionRepository: PermissionRepository by lazy {
+        DefaultPermissionRepository(
+            context = applicationContext,
+            externalScope = applicationScope,
+        )
+    }
+
+    override val gnssRepository: GnssRepository by lazy {
+        DefaultGnssRepository()
+    }
+
+    override val wifiRepository: WifiRepository by lazy {
+        DefaultWifiRepository()
+    }
+
+    override val cellRepository: CellRepository by lazy {
+        DefaultCellRepository()
+    }
+}
+
+val LocalAppContainer = staticCompositionLocalOf<AppContainer> {
+    error("LocalAppContainer is not provided. Wrap your content with CompositionLocalProvider.")
+}
