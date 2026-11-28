@@ -510,40 +510,42 @@ private fun WifiScanHeaderCard(
         title = stringResource(R.string.wifi_scan_section_title),
         iconRes = R.drawable.ic_nav_wifi,
         trailing = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                StatusBadge(
-                    text = stringResource(R.string.wifi_scan_count_badge, scanState.accessPoints.size),
-                    tone = BadgeTone.INFO,
-                )
-                TextButton(
-                    onClick = onTriggerManualScan,
-                    enabled = canTriggerManualScan,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                ) {
-                    Text(
-                        text = stringResource(
-                            if (scanState.triggerStatus == WifiScanTriggerStatus.SCANNING) {
-                                R.string.wifi_action_scanning
-                            } else {
-                                R.string.wifi_action_scan
-                            },
-                        ),
-                    )
-                }
-            }
+            StatusBadge(
+                text = stringResource(R.string.wifi_scan_count_badge, scanState.accessPoints.size),
+                tone = BadgeTone.INFO,
+            )
         },
     ) {
-        scanState.lastScanUpdatedAtMillis?.let { timestamp ->
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
             Text(
-                text = stringResource(R.string.wifi_scan_last_updated, formatWifiTime(timestamp)),
+                text = scanState.lastScanUpdatedAtMillis?.let { timestamp ->
+                    stringResource(R.string.wifi_scan_last_updated, formatWifiTime(timestamp))
+                } ?: stringResource(R.string.value_placeholder),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            TextButton(
+                onClick = onTriggerManualScan,
+                enabled = canTriggerManualScan,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            ) {
+                Text(
+                    text = stringResource(
+                        if (scanState.triggerStatus == WifiScanTriggerStatus.SCANNING) {
+                            R.string.wifi_action_scanning
+                        } else {
+                            R.string.wifi_action_scan
+                        },
+                    ),
+                )
+            }
         }
+        Spacer(modifier = Modifier.height(4.dp))
 
         when (scanState.triggerStatus) {
             WifiScanTriggerStatus.SCANNING -> {

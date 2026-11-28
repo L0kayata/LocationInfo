@@ -136,6 +136,7 @@
     <!-- Wi-Fi Shell & Details -->
     <string name="wifi_title">Wi-Fi 无线环境</string>
     <string name="wifi_ap_detail_title">AP 接入点详情</string>
+    <string name="wifi_ap_detail_short_suffix">详情</string>
     <string name="wifi_disabled_notice">系统 Wi-Fi 开关已关闭，请开启 Wi-Fi 以读取当前连接与周边 AP。</string>
     <string name="wifi_action_scan">手动扫描</string>
     <string name="wifi_action_scanning">扫描中…</string>

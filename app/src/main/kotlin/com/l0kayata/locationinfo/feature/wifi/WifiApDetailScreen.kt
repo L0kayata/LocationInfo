@@ -80,7 +80,7 @@ fun WifiApDetailScreen(
     val titleName = ap?.ssid?.takeIf { it.isNotBlank() }
         ?: connected?.ssid?.takeIf { it.isNotBlank() }
     val topTitle = if (titleName != null) {
-        "$titleName · ${stringResource(R.string.wifi_ap_detail_title)}"
+        "$titleName · ${stringResource(R.string.wifi_ap_detail_short_suffix)}"
     } else {
         stringResource(R.string.wifi_ap_detail_title)
     }
