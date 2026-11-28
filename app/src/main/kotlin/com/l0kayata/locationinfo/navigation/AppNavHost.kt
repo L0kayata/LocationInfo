@@ -32,7 +32,7 @@ import com.l0kayata.locationinfo.feature.gnss.GnssRoute
 import com.l0kayata.locationinfo.feature.gnss.NmeaStreamRoute
 import com.l0kayata.locationinfo.feature.gnss.SatelliteDetailRoute
 import com.l0kayata.locationinfo.feature.overview.OverviewRoute
-import com.l0kayata.locationinfo.feature.wifi.WifiApDetailScreen
+import com.l0kayata.locationinfo.feature.wifi.WifiApDetailRoute
 import com.l0kayata.locationinfo.feature.wifi.WifiRoute
 
 @Composable
@@ -120,8 +120,10 @@ fun AppNavHost(
                 }
                 entry<WifiKey> {
                     WifiRoute(
-                        permissionState = permissionState,
                         permissionActions = permissionActions,
+                        onOpenApDetail = { bssid ->
+                            backStack.add(WifiApDetailKey(bssid = bssid))
+                        },
                     )
                 }
                 entry<CellKey> {
@@ -144,7 +146,7 @@ fun AppNavHost(
                     )
                 }
                 entry<WifiApDetailKey> { key ->
-                    WifiApDetailScreen(
+                    WifiApDetailRoute(
                         bssid = key.bssid,
                         onNavigateBack = navigateBack,
                     )

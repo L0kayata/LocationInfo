@@ -149,6 +149,12 @@ fun OverviewScreen(
                         value = uiState.wifiSummary.connectedSummary,
                         monospaceValue = false,
                     )
+                    if (uiState.wifiSummary.connectedBssid != null) {
+                        KeyValueRow(
+                            label = stringResource(R.string.overview_wifi_bssid_label),
+                            value = uiState.wifiSummary.connectedBssid,
+                        )
+                    }
                     KeyValueRow(
                         label = stringResource(R.string.overview_wifi_scan_count_label),
                         value = if (uiState.wifiSummary.isImplemented) {
