@@ -1,3 +1,79 @@
 <resources>
     <string name="app_name">LocationInfo</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_overview">概览</string>
+    <string name="nav_gnss">GNSS</string>
+    <string name="nav_wifi">Wi-Fi</string>
+    <string name="nav_cell">基站</string>
+    <string name="cd_navigate_back">返回</string>
+
+    <!-- Permissions & Environment -->
+    <string name="perm_banner_title">需要运行权限以采集无线与定位数据</string>
+    <string name="perm_banner_desc_all">请授予精确位置与读取手机状态权限，以启用 GNSS 定位、Wi-Fi 扫描与蜂窝基站采集。</string>
+    <string name="perm_banner_desc_coarse">当前仅授予大致位置，GNSS 卫星、Wi-Fi BSSID 与基站采集需要精确位置权限。</string>
+    <string name="perm_banner_desc_phone">当前缺少读取手机状态权限，多 SIM 卡槽与蜂窝基站采集已降级暂停。</string>
+    <string name="perm_banner_desc_denied">部分权限已被拒绝或不再提示，请前往系统应用设置中手动开启。</string>
+    <string name="perm_action_grant">一键授予权限</string>
+    <string name="perm_action_upgrade_fine">升级精确位置</string>
+    <string name="perm_action_open_settings">前往系统设置</string>
+
+    <string name="perm_label_fine_location">精确位置</string>
+    <string name="perm_label_phone_state">手机状态</string>
+    <string name="env_section_title">系统环境与权限状态</string>
+    <string name="env_permission_label">运行时权限</string>
+    <string name="env_location_switch_label">系统位置服务</string>
+    <string name="env_wifi_switch_label">Wi-Fi 开关</string>
+    <string name="env_gms_status_label">GMS 定位服务</string>
+    <string name="env_action_open_location_settings">开启位置</string>
+    <string name="env_action_open_wifi_settings">开启 Wi-Fi</string>
+
+    <string name="status_ready">全部就绪</string>
+    <string name="status_partial">部分授权</string>
+    <string name="status_coarse_only">仅大致位置</string>
+    <string name="status_missing">未授权</string>
+    <string name="status_enabled">已开启</string>
+    <string name="status_disabled">已关闭</string>
+    <string name="status_available">可用</string>
+    <string name="status_unavailable">不可用</string>
+    <string name="status_placeholder_phase">待接入采集</string>
+
+    <!-- Overview Cards -->
+    <string name="overview_gnss_title">GNSS 与双源定位</string>
+    <string name="overview_wifi_title">Wi-Fi 连接与扫描</string>
+    <string name="overview_cell_title">蜂窝基站（多 SIM）</string>
+    <string name="overview_gnss_framework_label">Framework GPS</string>
+    <string name="overview_gnss_gms_label">GMS Fused</string>
+    <string name="overview_gnss_sat_label">卫星 / 追踪信号</string>
+    <string name="overview_wifi_connected_label">当前连接</string>
+    <string name="overview_wifi_scan_count_label">周边 AP 数量</string>
+    <string name="overview_cell_sim_label">激活 SIM</string>
+    <string name="overview_cell_serving_label">主服务小区</string>
+    <string name="overview_tap_for_detail">查看详情</string>
+
+    <!-- GNSS Shell & Details -->
+    <string name="gnss_title">GNSS 与定位</string>
+    <string name="gnss_detail_entries_title">专业观测视图</string>
+    <string name="gnss_nmea_title">NMEA 实时流</string>
+    <string name="gnss_nmea_subtitle">查看 GGA / RMC / GSA / GSV 原始语句</string>
+    <string name="gnss_raw_title">GNSS 原始观测值</string>
+    <string name="gnss_raw_subtitle">查看 GnssClock 与原始测量指标</string>
+    <string name="gnss_satellite_detail_title">卫星信号详情</string>
+    <string name="gnss_phase_notice">Phase 2 将接入 Android LocationManager 与 GMS FusedLocationProviderClient 双源定位及完整 GNSS 卫星流。</string>
+
+    <!-- Wi-Fi Shell & Details -->
+    <string name="wifi_title">Wi-Fi 无线环境</string>
+    <string name="wifi_ap_detail_title">AP 接入点详情</string>
+    <string name="wifi_phase_notice">Phase 3 将接入 ConnectivityManager 当前连接链路（含 Wi-Fi 7 MLO）与 WifiManager 实时扫描结果流。</string>
+    <string name="wifi_disabled_notice">系统 Wi-Fi 开关已关闭，请开启 Wi-Fi 以读取当前连接与周边 AP。</string>
+
+    <!-- Cell Shell & Details -->
+    <string name="cell_title">蜂窝基站</string>
+    <string name="cell_detail_title">基站小区详情</string>
+    <string name="cell_phase_notice">Phase 4 将接入 SubscriptionManager 多 SIM 槽位与 TelephonyCallback 5G NR / 4G LTE / 3G / 2G 基站实时流。</string>
+    <string name="cell_missing_perm_notice">基站信息采集需要同时授予「精确位置」与「读取手机状态」权限。</string>
+
+    <!-- Common -->
+    <string name="value_placeholder">—</string>
+    <string name="location_disabled_notice">系统位置服务已关闭，GNSS 定位、Wi-Fi 扫描与基站采集将无法获取位置相关数据。</string>
 </resources>

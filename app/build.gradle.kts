@@ -85,4 +85,7 @@ dependencies {
   implementation(libs.androidx.navigation3.ui)
   implementation(libs.androidx.navigation3.runtime)
   implementation(libs.androidx.lifecycle.viewmodel.navigation3)
+
+  // Google Play Services Location (GMS comparison & availability)
+  implementation(libs.play.services.location)
 }
