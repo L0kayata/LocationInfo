@@ -11,6 +11,7 @@ import com.l0kayata.locationinfo.data.repository.DefaultWifiRepository
 import com.l0kayata.locationinfo.data.repository.GnssRepository
 import com.l0kayata.locationinfo.data.repository.WifiRepository
 import com.l0kayata.locationinfo.data.source.AndroidLocationDataSource
+import com.l0kayata.locationinfo.data.source.AndroidWifiDataSource
 import com.l0kayata.locationinfo.data.source.GmsLocationDataSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,8 +53,16 @@ class DefaultAppContainer(
         )
     }
 
+    private val androidWifiDataSource by lazy {
+        AndroidWifiDataSource(context = applicationContext)
+    }
+
     override val wifiRepository: WifiRepository by lazy {
-        DefaultWifiRepository()
+        DefaultWifiRepository(
+            wifiDataSource = androidWifiDataSource,
+            permissionRepository = permissionRepository,
+            externalScope = applicationScope,
+        )
     }
 
     override val cellRepository: CellRepository by lazy {

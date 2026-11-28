@@ -9,6 +9,9 @@ import com.l0kayata.locationinfo.data.model.LocationSourceType
 import com.l0kayata.locationinfo.data.model.NmeaRecord
 import com.l0kayata.locationinfo.data.model.ProviderState
 import com.l0kayata.locationinfo.data.model.RawMeasurementSnapshot
+import com.l0kayata.locationinfo.data.model.WifiConnectionState
+import com.l0kayata.locationinfo.data.model.WifiHardwareInfo
+import com.l0kayata.locationinfo.data.model.WifiScanState
 import com.l0kayata.locationinfo.data.repository.CellOverviewSummary
 import com.l0kayata.locationinfo.data.repository.CellRepository
 import com.l0kayata.locationinfo.data.repository.GnssOverviewSummary
@@ -145,6 +148,14 @@ private class FakeGnssRepository(initial: GnssOverviewSummary) : GnssRepository 
 
 private class FakeWifiRepository(initial: WifiOverviewSummary) : WifiRepository {
     override val overviewSummary: StateFlow<WifiOverviewSummary> = MutableStateFlow(initial)
+    override val connectedWifi: StateFlow<WifiConnectionState> = MutableStateFlow(WifiConnectionState.Disconnected)
+    override val scanState: StateFlow<WifiScanState> = MutableStateFlow(WifiScanState())
+    override val isPaused: StateFlow<Boolean> = MutableStateFlow(false)
+    override val hardwareInfo: WifiHardwareInfo = WifiHardwareInfo()
+
+    override fun setPaused(paused: Boolean) = Unit
+    override fun togglePause() = Unit
+    override fun triggerManualScan() = Unit
 }
 
 private class FakeCellRepository(initial: CellOverviewSummary) : CellRepository {
