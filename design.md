@@ -212,8 +212,10 @@ sequenceDiagram
 ```
 
 - **高频流节流保护**：
-  - `GnssMeasurementsEvent` 与 `NMEA` 可能以每秒数十条频率回调；在 Repository 层使用固定容量环形缓冲（如最近 200 条 NMEA 语句）并对 UI 状态合并/限频刷新（如 `sample(250ms)` 或按帧合并），避免 Compose 过度重组。
+  - `GnssMeasurementsEvent` 与 `NMEA` 可能以每秒数十条频率回调：`GnssMeasurementsEvent` 在 `GnssRepository` 层采用首帧即时发射 + `250ms` 合并限频（`conflate`），`NMEA` 原始冷流在 `NmeaStreamViewModel` 层维护按页面生命周期自动释放的 200 条固定容量环形缓冲并按 `250ms` 合并刷新 UI，避免 Compose 过度重组。
   - `GnssStatus`、`Location`、`WifiInfo`、`CellInfo` 均按最新状态覆盖（`conflate()`），始终保证 UI 渲染最新值。
+- **防级联超时与按需释放**：
+  - `ViewModel` 统一使用 `SharingStarted.WhileSubscribed(5_000)`；`Repository` 底层共享流采用短窗口（如 `WhileSubscribed(1_000)`）承接 Tab 瞬时切换，派生摘要流使用 `WhileSubscribed(0)`，避免多层 `5s` 叠加导致退后台释放延迟。
 - **采集总开关与局部开关**：
   - 每个模块支持 **暂停 / 恢复（Pause / Resume）** 开关：暂停时通过 `flatMapLatest` 立即取消上游 `callbackFlow`，真正释放底层传感器/回调，而非仅冻结界面显示。
 
@@ -251,6 +253,7 @@ app/src/main/kotlin/com/l0kayata/locationinfo/
 ├── data/
 │   ├── model/
 │   │   ├── GnssModels.kt               # LocationSnapshot / SatelliteSignalInfo / NmeaRecord / RawMeasurementSnapshot
+│   │   ├── GnssMappers.kt              # 纯 Kotlin 频段解析、防碰撞 signalKey 生成、NMEA 解析与格式化
 │   │   ├── WifiModels.kt               # ConnectedWifiInfo / WifiApInfo / WifiScanState
 │   │   └── CellModels.kt               # SimSlotInfo / CellTowerInfo (sealed: Nr/Lte/Wcdma/Gsm/Unknown)
 │   ├── source/
