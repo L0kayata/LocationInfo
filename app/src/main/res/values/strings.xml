@@ -57,6 +57,7 @@
     <string name="gnss_nmea_title">NMEA 实时流</string>
     <string name="gnss_nmea_subtitle">查看 GGA / RMC / GSA / GSV 原始语句</string>
     <string name="gnss_raw_title">GNSS 原始观测值</string>
+    <string name="gnss_raw_entry_title">原始观测值</string>
     <string name="gnss_raw_subtitle">查看 GnssClock 与原始测量指标</string>
     <string name="gnss_satellite_detail_title">卫星信号详情</string>
     <string name="gnss_action_pause">暂停采集</string>

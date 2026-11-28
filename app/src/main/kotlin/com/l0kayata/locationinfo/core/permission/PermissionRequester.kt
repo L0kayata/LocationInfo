@@ -11,12 +11,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
 import androidx.core.content.edit
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.l0kayata.locationinfo.core.model.PermissionState
 
 private const val PERMISSION_PREFS_NAME = "location_info_permissions"
@@ -44,12 +46,19 @@ fun rememberPermissionActions(
     var hasRequestedBefore by remember(prefs) {
         mutableStateOf(prefs.getBoolean(KEY_HAS_REQUESTED_PERMISSIONS, false))
     }
+    var evaluationTick by remember { mutableIntStateOf(0) }
+
+    LifecycleResumeEffect(Unit) {
+        evaluationTick++
+        onPauseOrDispose {}
+    }
 
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
     ) {
         prefs.edit { putBoolean(KEY_HAS_REQUESTED_PERMISSIONS, true) }
         hasRequestedBefore = true
+        evaluationTick++
         onPermissionsUpdated()
     }
 
@@ -60,7 +69,7 @@ fun rememberPermissionActions(
             if (!permissionState.hasReadPhoneState) add(android.Manifest.permission.READ_PHONE_STATE)
         }
     }
-    val isPermanentlyDenied = remember(ungrantedRequiredPermissions, hasRequestedBefore, activity) {
+    val isPermanentlyDenied = remember(ungrantedRequiredPermissions, hasRequestedBefore, activity, evaluationTick) {
         if (!hasRequestedBefore || ungrantedRequiredPermissions.isEmpty() || activity == null) {
             false
         } else {
