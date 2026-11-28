@@ -268,6 +268,85 @@ class DefaultGnssRepositoryTest {
         assertEquals(0, frameworkSource.activeRawCollectors)
         assertNull(repo.frameworkGpsToGmsDistanceMeters.value)
     }
+
+    @Test
+    fun gnssStatusAndNmeaKeepSharedGpsEngineAliveWithoutDuplicateRegistrations() = runTest(StandardTestDispatcher()) {
+        val permRepo = FakePermRepo(grantedReadyPermission())
+        val frameworkSource = FakeFrameworkSource()
+        val gmsSource = FakeGmsSource()
+
+        val repo = DefaultGnssRepository(
+            frameworkDataSource = frameworkSource,
+            gmsDataSource = gmsSource,
+            permissionRepository = permRepo,
+            externalScope = backgroundScope,
+            distanceCalculator = { _, _, _, _ -> 0f },
+        )
+
+        // Collecting only gnssStatus (e.g. SatelliteDetailScreen after GnssViewModel times out)
+        // must keep GPS engine active.
+        val statusJob = backgroundScope.launch { repo.gnssStatus.collect {} }
+        runCurrent()
+        assertEquals(1, frameworkSource.activeStatusCollectors)
+        assertEquals(1, frameworkSource.activeProviderCollectors[LocationSourceType.FRAMEWORK_GPS])
+        assertEquals(1, frameworkSource.providerStartCount[LocationSourceType.FRAMEWORK_GPS])
+
+        // Adding NMEA stream and providerStates shares the exact same single GPS registration.
+        val nmeaJob = backgroundScope.launch { repo.observeNmeaStream().collect {} }
+        val providerJob = backgroundScope.launch { repo.providerStates.collect {} }
+        runCurrent()
+        assertEquals(1, frameworkSource.activeNmeaCollectors)
+        assertEquals(1, frameworkSource.activeProviderCollectors[LocationSourceType.FRAMEWORK_GPS])
+        assertEquals(1, frameworkSource.providerStartCount[LocationSourceType.FRAMEWORK_GPS])
+
+        // Even after providerStates & gnssStatus stop (simulating NmeaStreamScreen after 6s timeout),
+        // NMEA alone still keeps GPS engine alive.
+        providerJob.cancelAndJoin()
+        statusJob.cancelAndJoin()
+        advanceTimeBy(1_500L)
+        runCurrent()
+        assertEquals(1, frameworkSource.activeNmeaCollectors)
+        assertEquals(1, frameworkSource.activeProviderCollectors[LocationSourceType.FRAMEWORK_GPS])
+
+        // Cancelling NMEA releases the shared GPS engine immediately.
+        nmeaJob.cancelAndJoin()
+        runCurrent()
+        assertEquals(0, frameworkSource.activeNmeaCollectors)
+        assertEquals(0, frameworkSource.activeProviderCollectors[LocationSourceType.FRAMEWORK_GPS])
+    }
+
+    @Test
+    fun overviewSummaryReportsUnavailableReasonSymmetrically() = runTest(StandardTestDispatcher()) {
+        val permRepo = FakePermRepo(
+            PermissionState(
+                hasFineLocation = false,
+                hasCoarseLocation = false,
+                hasReadPhoneState = false,
+                isLocationEnabled = true,
+                isWifiEnabled = true,
+                gmsStatus = GmsAvailabilityStatus.Available,
+            ),
+        )
+        val frameworkSource = FakeFrameworkSource()
+        val gmsSource = FakeGmsSource()
+
+        val repo = DefaultGnssRepository(
+            frameworkDataSource = frameworkSource,
+            gmsDataSource = gmsSource,
+            permissionRepository = permRepo,
+            externalScope = backgroundScope,
+            distanceCalculator = { _, _, _, _ -> 0f },
+        )
+
+        val job = backgroundScope.launch { repo.overviewSummary.collect {} }
+        runCurrent()
+
+        val summary = repo.overviewSummary.value
+        assertEquals("缺少精确位置权限", summary.frameworkGpsSummary)
+        assertEquals("缺少精确位置权限", summary.gmsFusedSummary)
+
+        job.cancel()
+    }
 }
 
 private fun grantedReadyPermission(

@@ -119,7 +119,11 @@ class GnssMappersTest {
         assertEquals("GP", rmc.talkerId)
         assertEquals("RMC", rmc.sentenceType)
 
-        val empty = parseNmeaRecord(3L, "   ", 3000L)
+        val proprietary = parseNmeaRecord(3L, "\$PMTKAL3,B,0000*5A", 2500L)
+        assertEquals("PMTK", proprietary.talkerId)
+        assertEquals("AL3", proprietary.sentenceType)
+
+        val empty = parseNmeaRecord(4L, "   ", 3000L)
         assertEquals("OTHER", empty.sentenceType)
     }
 

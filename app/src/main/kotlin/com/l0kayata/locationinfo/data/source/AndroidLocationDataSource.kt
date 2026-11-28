@@ -324,7 +324,8 @@ class AndroidLocationDataSource(
                 listOfNotNull(
                     constellation.shortName,
                     band,
-                    signalType.codeType.takeIf { it.isNotBlank() },
+                    signalType.codeType
+                        .takeIf { it.isNotBlank() && !it.equals("UNKNOWN", ignoreCase = true) },
                 ).joinToString(" ")
             }.distinct()
 
@@ -400,42 +401,26 @@ internal fun Location.toLocationSnapshot(source: LocationSourceType): LocationSn
     )
 
 /**
- * Extracts primitive values from a Location extras Bundle without calling deprecated Bundle.get(String).
+ * Extracts primitive values from a Location extras Bundle without triggering
+ * BaseBundle.typeWarning ClassCastException log spam on heterogeneous extra types.
  */
 private fun Bundle?.toSafeSummaryMap(): Map<String, String> {
     if (this == null || isEmpty) return emptyMap()
     val result = linkedMapOf<String, String>()
     for (key in keySet().sorted()) {
-        val formatted = readTypedExtra(key) ?: continue
+        val formatted = readPrimitiveExtra(key) ?: continue
         result[key] = formatted
     }
     return result
 }
 
-private fun Bundle.readTypedExtra(key: String): String? {
-    getString(key)?.let { return it }
-
-    val intA = getInt(key, 0)
-    val intB = getInt(key, 1)
-    if (intA == intB) return intA.toString()
-
-    val longA = getLong(key, 0L)
-    val longB = getLong(key, 1L)
-    if (longA == longB) return longA.toString()
-
-    val floatA = getFloat(key, 0f)
-    val floatB = getFloat(key, 1f)
-    if (floatA == floatB && floatA.isFinite()) return floatA.toString()
-
-    val doubleA = getDouble(key, 0.0)
-    val doubleB = getDouble(key, 1.0)
-    if (doubleA == doubleB && doubleA.isFinite()) return doubleA.toString()
-
-    val boolA = getBoolean(key, false)
-    val boolB = getBoolean(key, true)
-    if (boolA == boolB) return boolA.toString()
-
-    return null
+@Suppress("DEPRECATION")
+private fun Bundle.readPrimitiveExtra(key: String): String? = when (val value = get(key)) {
+    is String -> value.takeIf { it.isNotBlank() }
+    is Int, is Long, is Short, is Byte, is Boolean -> value.toString()
+    is Float -> value.takeIf { it.isFinite() }?.toString()
+    is Double -> value.takeIf { it.isFinite() }?.toString()
+    else -> null
 }
 
 private fun GnssMeasurementsEvent.toRawMeasurementSnapshot(): RawMeasurementSnapshot {

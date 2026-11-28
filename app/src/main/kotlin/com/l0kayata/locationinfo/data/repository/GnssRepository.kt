@@ -18,9 +18,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -28,9 +30,11 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 @Immutable
 data class GnssOverviewSummary(
@@ -80,6 +84,32 @@ class DefaultGnssRepository(
         frameworkDataSource.getHardwareInfo()
     }
 
+    /**
+     * Single shared GPS provider session backing both [LocationSourceType.FRAMEWORK_GPS]
+     * and passive GNSS observers ([gnssStatus] & [observeNmeaStream]), because Android's
+     * GnssStatus.Callback and OnNmeaMessageListener do not keep the GNSS receiver awake
+     * without an active GPS location request.
+     */
+    private val gpsEngineFlow: SharedFlow<ProviderState> =
+        permissionRepository.permissionState
+            .map { it.hasFineLocation && it.isLocationEnabled }
+            .distinctUntilChanged()
+            .flatMapLatest { canRun ->
+                if (canRun) {
+                    frameworkDataSource.observeProvider(LocationSourceType.FRAMEWORK_GPS)
+                } else {
+                    emptyFlow()
+                }
+            }
+            .shareIn(
+                scope = externalScope,
+                started = SharingStarted.WhileSubscribed(
+                    stopTimeoutMillis = 0L,
+                    replayExpirationMillis = 0L,
+                ),
+                replay = 1,
+            )
+
     private val perSourceFlows: List<Flow<Pair<LocationSourceType, ProviderState>>> =
         LocationSourceType.entries.map { source ->
             observeSingleProvider(source).map { state -> source to state }
@@ -105,6 +135,7 @@ class DefaultGnssRepository(
         }.distinctUntilChanged().flatMapLatest { canCollect ->
             if (canCollect) {
                 frameworkDataSource.observeGnssStatus()
+                    .withGpsEngineKeepAlive()
             } else {
                 flowOf(GnssStatusSnapshot())
             }
@@ -141,6 +172,7 @@ class DefaultGnssRepository(
             GnssOverviewSummary(
                 frameworkGpsSummary = when (gpsState) {
                     is ProviderState.Active -> formatLocationWithAccuracy(gpsState.location)
+                    is ProviderState.Unavailable -> gpsState.reason
                     else -> null
                 },
                 gmsFusedSummary = when (gmsState) {
@@ -181,6 +213,7 @@ class DefaultGnssRepository(
             .flatMapLatest { canCollect ->
                 if (canCollect) {
                     frameworkDataSource.observeNmea()
+                        .withGpsEngineKeepAlive()
                 } else {
                     emptyFlow()
                 }
@@ -223,9 +256,21 @@ class DefaultGnssRepository(
                 !gate.hasFineLocation -> flowOf(ProviderState.Unavailable("缺少精确位置权限"))
                 !gate.isLocationEnabled -> flowOf(ProviderState.Unavailable("系统位置服务已关闭"))
                 source == LocationSourceType.GMS_FUSED -> gmsDataSource.observeFusedLocation()
+                source == LocationSourceType.FRAMEWORK_GPS -> gpsEngineFlow
                 else -> frameworkDataSource.observeProvider(source)
             }
         }
+
+    private fun <T> Flow<T>.withGpsEngineKeepAlive(): Flow<T> = channelFlow {
+        val keepAliveJob = launch {
+            gpsEngineFlow.collect {}
+        }
+        try {
+            collect { value -> send(value) }
+        } finally {
+            keepAliveJob.cancel()
+        }
+    }
 
     private data class ProviderGate(
         val enabled: Boolean,

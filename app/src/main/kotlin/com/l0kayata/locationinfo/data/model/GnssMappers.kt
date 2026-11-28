@@ -132,6 +132,8 @@ fun parseNmeaRecord(
     val cleanHeader = header.removePrefix("$").removePrefix("!").uppercase(Locale.US)
 
     val (talkerId, sentenceType) = when {
+        cleanHeader.startsWith("P") && cleanHeader.length >= 5 ->
+            cleanHeader.substring(0, 4) to cleanHeader.substring(4)
         cleanHeader.length >= 5 -> cleanHeader.substring(0, 2) to cleanHeader.substring(2)
         cleanHeader.length in 3..4 -> cleanHeader.take(1) to cleanHeader.drop(1)
         cleanHeader.isNotEmpty() -> "" to cleanHeader
