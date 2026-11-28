@@ -3,6 +3,12 @@ package com.l0kayata.locationinfo.feature.overview
 import com.l0kayata.locationinfo.core.model.GmsAvailabilityStatus
 import com.l0kayata.locationinfo.core.model.PermissionState
 import com.l0kayata.locationinfo.core.permission.PermissionRepository
+import com.l0kayata.locationinfo.data.model.GnssHardwareInfo
+import com.l0kayata.locationinfo.data.model.GnssStatusSnapshot
+import com.l0kayata.locationinfo.data.model.LocationSourceType
+import com.l0kayata.locationinfo.data.model.NmeaRecord
+import com.l0kayata.locationinfo.data.model.ProviderState
+import com.l0kayata.locationinfo.data.model.RawMeasurementSnapshot
 import com.l0kayata.locationinfo.data.repository.CellOverviewSummary
 import com.l0kayata.locationinfo.data.repository.CellRepository
 import com.l0kayata.locationinfo.data.repository.GnssOverviewSummary
@@ -11,9 +17,11 @@ import com.l0kayata.locationinfo.data.repository.WifiOverviewSummary
 import com.l0kayata.locationinfo.data.repository.WifiRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -121,6 +129,18 @@ private class FakePermissionRepository(
 
 private class FakeGnssRepository(initial: GnssOverviewSummary) : GnssRepository {
     override val overviewSummary: StateFlow<GnssOverviewSummary> = MutableStateFlow(initial)
+    override val providerStates: StateFlow<Map<LocationSourceType, ProviderState>> = MutableStateFlow(emptyMap())
+    override val enabledSources: StateFlow<Set<LocationSourceType>> = MutableStateFlow(LocationSourceType.defaultEnabled)
+    override val isPaused: StateFlow<Boolean> = MutableStateFlow(false)
+    override val gnssStatus: StateFlow<GnssStatusSnapshot> = MutableStateFlow(GnssStatusSnapshot())
+    override val hardwareInfo: GnssHardwareInfo = GnssHardwareInfo()
+    override val frameworkGpsToGmsDistanceMeters: StateFlow<Float?> = MutableStateFlow(null)
+
+    override fun setSourceEnabled(source: LocationSourceType, enabled: Boolean) = Unit
+    override fun setPaused(paused: Boolean) = Unit
+    override fun togglePause() = Unit
+    override fun observeNmeaStream(): Flow<NmeaRecord> = emptyFlow()
+    override fun observeRawMeasurements(): Flow<RawMeasurementSnapshot> = emptyFlow()
 }
 
 private class FakeWifiRepository(initial: WifiOverviewSummary) : WifiRepository {
