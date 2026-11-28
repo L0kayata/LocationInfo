@@ -38,6 +38,7 @@ import com.l0kayata.locationinfo.core.ui.InfoCard
 import com.l0kayata.locationinfo.core.ui.KeyValueRow
 import com.l0kayata.locationinfo.core.ui.PermissionBanner
 import com.l0kayata.locationinfo.core.ui.StatusBadge
+import com.l0kayata.locationinfo.data.model.formatDistanceMeters
 import com.l0kayata.locationinfo.di.LocalAppContainer
 import com.l0kayata.locationinfo.navigation.CellKey
 import com.l0kayata.locationinfo.navigation.GnssKey
@@ -118,6 +119,10 @@ fun OverviewScreen(
                     KeyValueRow(
                         label = stringResource(R.string.overview_gnss_gms_label),
                         value = uiState.gnssSummary.gmsFusedSummary,
+                    )
+                    KeyValueRow(
+                        label = stringResource(R.string.overview_gnss_delta_label),
+                        value = uiState.gnssSummary.distanceDeltaMeters?.let(::formatDistanceMeters),
                     )
                     KeyValueRow(
                         label = stringResource(R.string.overview_gnss_sat_label),
