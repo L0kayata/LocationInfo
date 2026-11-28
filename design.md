@@ -13,6 +13,7 @@
 2. **极简优雅（Zero Bloat）**：单 Gradle 模块、无注解处理器/KSP 依赖、无重型第三方框架；用 Kotlin 协程冷流（`callbackFlow`）统一封装所有系统监听器，天然实现按需启停与防泄漏。
 3. **纯净单向数据流（UDF）**：状态向下流动，事件向上传递；UI 层仅渲染不可变状态快照（`StateFlow`），不包含任何 Android 系统服务调用逻辑。
 4. **聚焦核心（Focused Scope）**：优先保证实时采集的准确性、完整性与可读性；暂不引入后台录制、离线回放、Canvas 复杂绘图、导出工具等非核心模块，但通过清晰的接口抽象预留自然扩展点。
+5. **真机安全调试（Safe Device Testing）**：主力测试真机为临时 Root 设备，调试与验证过程必须严格谨慎，严禁执行重启（如 `adb reboot`）、修改系统分区/系统级配置或任何高危操作，所有调试行为仅专注于本 App 本身的安装、运行、界面与日志验证。
 
 ### 1.2 现代 API 强制约定（禁止废弃 API）
 
@@ -82,7 +83,7 @@
 | **Compose BOM** | `2026.03.01` | 统一管理 Compose UI / Material 3 版本 |
 
 ### 3.2 本地调试与验证环境
-- **主力真机**：iQOO Z10x（`V2445A` / OriginOS 5 / Android 15 API 35 / `arm64-v8a` / `1080×2408` `480 dpi`）
+- **主力真机**：iQOO Z10x（`V2445A` / OriginOS 5 / Android 15 API 35 / `arm64-v8a` / `1080×2408` `480 dpi`；临时 Root 设备，调试严禁重启等系统级高危操作）
 - **本地模拟器**：Android Studio AVD `Medium_Phone_API_37.0`（`google_apis_playstore` / `x86_64` / `1080×2400` `420 dpi`；若 Windows Hyper-V 保留端口段覆盖默认 `5554–5584`，启动时使用 `-ports 5620,5621` 避让）
 - **本地 SDK**：`D:\Software\Android\Sdk`（`android-36`、`android-37.0`、`build-tools 36.0.0`、`platform-tools 37.0.3`）
 - **辅助工具**：Android Studio Rabbit 2（`2026.2.2 Patch 1`）与 Android CLI（`android build` / `android run` / `android layout` / `android screen` / `android preview`）
