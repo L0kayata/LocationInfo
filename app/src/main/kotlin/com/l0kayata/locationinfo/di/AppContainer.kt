@@ -10,6 +10,7 @@ import com.l0kayata.locationinfo.data.repository.DefaultGnssRepository
 import com.l0kayata.locationinfo.data.repository.DefaultWifiRepository
 import com.l0kayata.locationinfo.data.repository.GnssRepository
 import com.l0kayata.locationinfo.data.repository.WifiRepository
+import com.l0kayata.locationinfo.data.source.AndroidCellDataSource
 import com.l0kayata.locationinfo.data.source.AndroidLocationDataSource
 import com.l0kayata.locationinfo.data.source.AndroidWifiDataSource
 import com.l0kayata.locationinfo.data.source.GmsLocationDataSource
@@ -65,8 +66,16 @@ class DefaultAppContainer(
         )
     }
 
+    private val androidCellDataSource by lazy {
+        AndroidCellDataSource(context = applicationContext)
+    }
+
     override val cellRepository: CellRepository by lazy {
-        DefaultCellRepository()
+        DefaultCellRepository(
+            cellDataSource = androidCellDataSource,
+            permissionRepository = permissionRepository,
+            externalScope = applicationScope,
+        )
     }
 }
 
