@@ -347,6 +347,104 @@ class DefaultGnssRepositoryTest {
 
         job.cancel()
     }
+
+    @Test
+    fun backgroundUnsubscribeReleasesAllProvidersAndResumesCleanly() = runTest(StandardTestDispatcher()) {
+        val permRepo = FakePermRepo(grantedReadyPermission())
+        val frameworkSource = FakeFrameworkSource()
+        val gmsSource = FakeGmsSource()
+
+        val repo = DefaultGnssRepository(
+            frameworkDataSource = frameworkSource,
+            gmsDataSource = gmsSource,
+            permissionRepository = permRepo,
+            externalScope = backgroundScope,
+            distanceCalculator = { _, _, _, _ -> 0f },
+        )
+
+        val providerJob = backgroundScope.launch { repo.providerStates.collect {} }
+        val statusJob = backgroundScope.launch { repo.gnssStatus.collect {} }
+        runCurrent()
+
+        assertEquals(1, frameworkSource.activeProviderCollectors[LocationSourceType.FRAMEWORK_GPS])
+        assertEquals(1, frameworkSource.activeProviderCollectors[LocationSourceType.FRAMEWORK_FUSED])
+        assertEquals(1, gmsSource.activeCollectors)
+        assertEquals(1, frameworkSource.activeStatusCollectors)
+
+        // Simulate app moving to background (all UI/VM collectors cancelled)
+        providerJob.cancel()
+        statusJob.cancel()
+        advanceTimeBy(1_001L)
+        runCurrent()
+
+        assertEquals(0, frameworkSource.activeProviderCollectors[LocationSourceType.FRAMEWORK_GPS])
+        assertEquals(0, frameworkSource.activeProviderCollectors[LocationSourceType.FRAMEWORK_FUSED])
+        assertEquals(0, gmsSource.activeCollectors)
+        assertEquals(0, frameworkSource.activeStatusCollectors)
+
+        // Simulate returning to foreground
+        val resumedProviderJob = backgroundScope.launch { repo.providerStates.collect {} }
+        val resumedStatusJob = backgroundScope.launch { repo.gnssStatus.collect {} }
+        runCurrent()
+
+        assertEquals(1, frameworkSource.activeProviderCollectors[LocationSourceType.FRAMEWORK_GPS])
+        assertEquals(1, frameworkSource.activeProviderCollectors[LocationSourceType.FRAMEWORK_FUSED])
+        assertEquals(1, gmsSource.activeCollectors)
+        assertEquals(1, frameworkSource.activeStatusCollectors)
+
+        resumedProviderJob.cancel()
+        resumedStatusJob.cancel()
+    }
+
+    @Test
+    fun locationDisabledGatesProvidersAndPreservesMockFlagWhenActive() = runTest(StandardTestDispatcher()) {
+        val permRepo = FakePermRepo(grantedReadyPermission())
+        val frameworkSource = FakeFrameworkSource()
+        val gmsSource = FakeGmsSource()
+
+        val repo = DefaultGnssRepository(
+            frameworkDataSource = frameworkSource,
+            gmsDataSource = gmsSource,
+            permissionRepository = permRepo,
+            externalScope = backgroundScope,
+            distanceCalculator = { _, _, _, _ -> 0f },
+        )
+
+        val job = backgroundScope.launch { repo.providerStates.collect {} }
+        runCurrent()
+
+        frameworkSource.providerFlows[LocationSourceType.FRAMEWORK_GPS]!!.value = ProviderState.Active(
+            LocationSnapshot(
+                source = LocationSourceType.FRAMEWORK_GPS,
+                latitude = 39.9042,
+                longitude = 116.4074,
+                isMock = true,
+            ),
+        )
+        runCurrent()
+        val activeGps = repo.providerStates.value[LocationSourceType.FRAMEWORK_GPS] as ProviderState.Active
+        assertTrue(activeGps.location.isMock)
+
+        // Turn off system location switch -> cancels upstream listeners & reports unavailable
+        permRepo.emit(
+            grantedReadyPermission().copy(isLocationEnabled = false),
+        )
+        runCurrent()
+        assertEquals(0, frameworkSource.activeProviderCollectors[LocationSourceType.FRAMEWORK_GPS])
+        assertEquals(0, gmsSource.activeCollectors)
+        assertEquals(
+            ProviderState.Unavailable("系统位置服务已关闭"),
+            repo.providerStates.value[LocationSourceType.FRAMEWORK_GPS],
+        )
+
+        // Re-enable system location switch -> automatically re-subscribes
+        permRepo.emit(grantedReadyPermission())
+        runCurrent()
+        assertEquals(1, frameworkSource.activeProviderCollectors[LocationSourceType.FRAMEWORK_GPS])
+        assertEquals(1, gmsSource.activeCollectors)
+
+        job.cancel()
+    }
 }
 
 private fun grantedReadyPermission(
@@ -364,6 +462,9 @@ private class FakePermRepo(initial: PermissionState) : PermissionRepository {
     private val state = MutableStateFlow(initial)
     override val permissionState: StateFlow<PermissionState> = state.asStateFlow()
     override fun refresh() = Unit
+    fun emit(newState: PermissionState) {
+        state.value = newState
+    }
 }
 
 private class FakeFrameworkSource : FrameworkLocationDataSource {

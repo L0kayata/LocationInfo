@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -185,6 +186,79 @@ class GnssViewModelsTest {
 
         assertFalse(vm.uiState.value.isCurrentlyVisible)
         assertEquals(2, vm.uiState.value.signals.size)
+
+        job.cancel()
+    }
+
+    @Test
+    fun gnssViewModel_togglesSecondarySourcesAndAutoClearsDisappearedConstellation() = runTest(testDispatcher) {
+        val permRepo = TestPermissionRepo()
+        val gnssRepo = TestGnssRepo()
+        gnssRepo.statusFlow.value = GnssStatusSnapshot(
+            isStarted = true,
+            signals = listOf(
+                sampleSignal("1:1:1575420:0", GnssConstellation.GPS, 1, cn0 = 35f, used = true),
+                sampleSignal("6:3:1575420:0", GnssConstellation.GALILEO, 3, cn0 = 30f, used = false),
+            ),
+        )
+
+        val vm = GnssViewModel(permRepo, gnssRepo)
+        val job = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        assertFalse(vm.uiState.value.showSecondarySources)
+        vm.toggleSecondarySources()
+        vm.setSourceEnabled(LocationSourceType.FRAMEWORK_NETWORK, true)
+        vm.selectConstellation(GnssConstellation.GALILEO)
+        runCurrent()
+
+        assertTrue(vm.uiState.value.showSecondarySources)
+        assertTrue(LocationSourceType.FRAMEWORK_NETWORK in vm.uiState.value.enabledSources)
+        assertEquals(GnssConstellation.GALILEO, vm.uiState.value.selectedConstellation)
+        assertEquals(1, vm.uiState.value.filteredSignals.size)
+
+        // When Galileo disappears from next frame, effective selection falls back to null (All)
+        gnssRepo.statusFlow.value = GnssStatusSnapshot(
+            isStarted = true,
+            signals = listOf(
+                sampleSignal("1:1:1575420:0", GnssConstellation.GPS, 1, cn0 = 35f, used = true),
+            ),
+        )
+        runCurrent()
+        assertEquals(null, vm.uiState.value.selectedConstellation)
+        assertEquals(1, vm.uiState.value.filteredSignals.size)
+
+        job.cancel()
+    }
+
+    @Test
+    fun nmeaStreamViewModel_throttlesRapidBurstsAt250ms() = runTest(testDispatcher) {
+        val gnssRepo = TestGnssRepo()
+        val vm = NmeaStreamViewModel(
+            gnssRepository = gnssRepo,
+            maxBufferSize = 10,
+            uiThrottleMillis = 250L,
+        )
+
+        val job = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        // First sentence flushes immediately
+        gnssRepo.nmeaFlow.emit(NmeaRecord(1, 100L, "\$GNGGA,1", "GN", "GGA"))
+        runCurrent()
+        assertEquals(1, vm.uiState.value.totalBufferedCount)
+
+        // Rapid burst within 250ms window is buffered but UI refresh is throttled
+        gnssRepo.nmeaFlow.emit(NmeaRecord(2, 110L, "\$GNRMC,2", "GN", "RMC"))
+        gnssRepo.nmeaFlow.emit(NmeaRecord(3, 120L, "\$GNGSA,3", "GN", "GSA"))
+        runCurrent()
+        assertEquals(1, vm.uiState.value.totalBufferedCount)
+
+        // After 250ms throttle window, entire ring buffer snapshot flushes
+        advanceTimeBy(250L)
+        runCurrent()
+        assertEquals(3, vm.uiState.value.totalBufferedCount)
+        assertEquals(listOf(3L, 2L, 1L), vm.uiState.value.visibleRecords.map { it.id })
 
         job.cancel()
     }

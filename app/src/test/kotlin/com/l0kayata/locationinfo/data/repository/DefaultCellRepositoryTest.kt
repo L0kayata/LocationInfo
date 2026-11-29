@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -233,6 +234,79 @@ class DefaultCellRepositoryTest {
         assertEquals(1, repo.selectedSubscriptionState.value?.servingCells?.size)
 
         job.cancel()
+    }
+
+    @Test
+    fun missingReadPhoneStateAndSimRemovalHandleFallbacksCleanly() = runTest(StandardTestDispatcher()) {
+        val permRepo = FakeCellPermRepo(readyCellPermission(hasReadPhoneState = false))
+        val dataSource = FakeCellDataSource()
+        dataSource.simsFlow.value = listOf(
+            sampleSim(subId = 1, slotIndex = 0, carrier = "SIM1", isDefaultData = false),
+            sampleSim(subId = 2, slotIndex = 1, carrier = "SIM2", isDefaultData = true),
+        )
+        dataSource.emitTelemetry(
+            CellSubscriptionTelemetry(
+                subscriptionId = 1,
+                serviceStateLabel = "服务正常",
+                duplexModeLabel = "TDD",
+                cellBandwidthsKhz = listOf(100_000),
+                isRoaming = true,
+            ),
+        )
+        dataSource.emitTelemetry(
+            CellSubscriptionTelemetry(
+                subscriptionId = 2,
+                serviceStateLabel = "服务正常",
+                duplexModeLabel = "FDD",
+                cellBandwidthsKhz = listOf(20_000),
+            ),
+        )
+
+        val repo = DefaultCellRepository(
+            cellDataSource = dataSource,
+            permissionRepository = permRepo,
+            externalScope = backgroundScope,
+        )
+
+        val subJob = backgroundScope.launch { repo.selectedSubId.collect {} }
+        val stateJob = backgroundScope.launch { repo.selectedSubscriptionState.collect {} }
+        val overviewJob = backgroundScope.launch { repo.overviewSummary.collect {} }
+        runCurrent()
+
+        // Without READ_PHONE_STATE, no collectors start and overview shows reason
+        assertEquals(0, dataSource.activeSimCollectors)
+        assertEquals(0, dataSource.activeTelemetryCollectors)
+        assertEquals("缺少手机状态权限", repo.overviewSummary.value.activeSimSummary)
+
+        // Grant READ_PHONE_STATE -> both SIMs subscribe and ServiceState metadata merges
+        permRepo.emit(readyCellPermission(hasReadPhoneState = true))
+        runCurrent()
+        assertEquals(1, dataSource.activeSimCollectors)
+        assertEquals(2, dataSource.activeTelemetryCollectors)
+
+        repo.selectSubscription(1)
+        runCurrent()
+        val sim1State = repo.selectedSubscriptionState.value!!.simSlot!!
+        assertEquals("TDD", sim1State.duplexModeLabel)
+        assertEquals(listOf(100_000), sim1State.cellBandwidthsKhz)
+        assertEquals(true, sim1State.isRoaming)
+
+        // Remove SIM 1 -> selectedSubId falls back to SIM 2 and only 1 telemetry collector remains
+        dataSource.simsFlow.value = listOf(
+            sampleSim(subId = 2, slotIndex = 1, carrier = "SIM2", isDefaultData = true),
+        )
+        runCurrent()
+        assertEquals(2, repo.selectedSubId.value)
+        assertEquals(1, dataSource.activeTelemetryCollectors)
+
+        // Background unsubscribe releases all SIM & telemetry collectors
+        subJob.cancel()
+        stateJob.cancel()
+        overviewJob.cancel()
+        advanceTimeBy(3_500L)
+        runCurrent()
+        assertEquals(0, dataSource.activeSimCollectors)
+        assertEquals(0, dataSource.activeTelemetryCollectors)
     }
 }
 

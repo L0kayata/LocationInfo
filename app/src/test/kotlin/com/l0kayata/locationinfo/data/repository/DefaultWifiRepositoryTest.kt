@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -192,6 +193,81 @@ class DefaultWifiRepositoryTest {
 
         job.cancel()
     }
+
+    @Test
+    fun backgroundUnsubscribeReleasesWifiCallbacksAndResumesCleanly() = runTest(StandardTestDispatcher()) {
+        val permRepo = FakeWifiPermRepo(readyWifiPermission())
+        val dataSource = FakeWifiDataSource()
+        val repo = DefaultWifiRepository(
+            wifiDataSource = dataSource,
+            permissionRepository = permRepo,
+            externalScope = backgroundScope,
+        )
+
+        val connJob = backgroundScope.launch { repo.connectedWifi.collect {} }
+        val scanJob = backgroundScope.launch { repo.scanState.collect {} }
+        runCurrent()
+        assertEquals(1, dataSource.activeConnectionCollectors)
+        assertEquals(1, dataSource.activeScanCollectors)
+
+        connJob.cancel()
+        scanJob.cancel()
+        advanceTimeBy(1_001L)
+        runCurrent()
+        assertEquals(0, dataSource.activeConnectionCollectors)
+        assertEquals(0, dataSource.activeScanCollectors)
+
+        val resumedConn = backgroundScope.launch { repo.connectedWifi.collect {} }
+        val resumedScan = backgroundScope.launch { repo.scanState.collect {} }
+        runCurrent()
+        assertEquals(1, dataSource.activeConnectionCollectors)
+        assertEquals(1, dataSource.activeScanCollectors)
+
+        resumedConn.cancel()
+        resumedScan.cancel()
+    }
+
+    @Test
+    fun locationSwitchReRegistersNetworkCallbackAndGuardsManualScan() = runTest(StandardTestDispatcher()) {
+        val permRepo = FakeWifiPermRepo(readyWifiPermission(isLocationEnabled = false))
+        val dataSource = FakeWifiDataSource()
+        val repo = DefaultWifiRepository(
+            wifiDataSource = dataSource,
+            permissionRepository = permRepo,
+            externalScope = backgroundScope,
+        )
+
+        val connJob = backgroundScope.launch { repo.connectedWifi.collect {} }
+        val scanJob = backgroundScope.launch { repo.scanState.collect {} }
+        runCurrent()
+
+        assertEquals(1, dataSource.connectionStartCount)
+        assertEquals(0, dataSource.activeScanCollectors)
+        assertEquals("系统位置服务已关闭", repo.scanState.value.unavailableReason)
+
+        // Manual scan blocked while location is disabled (does not hit dataSource)
+        repo.triggerManualScan()
+        runCurrent()
+        assertEquals(0, dataSource.manualScanCalls)
+        assertEquals(WifiScanTriggerStatus.UNAVAILABLE, repo.scanState.value.triggerStatus)
+
+        // Enable location -> NetworkCallback re-registers for unredacted SSID/BSSID and scan starts
+        permRepo.emit(readyWifiPermission(isLocationEnabled = true))
+        runCurrent()
+        assertEquals(2, dataSource.connectionStartCount)
+        assertEquals(1, dataSource.activeScanCollectors)
+        assertNull(repo.scanState.value.unavailableReason)
+
+        // Pause also blocks manual scan
+        repo.setPaused(true)
+        runCurrent()
+        repo.triggerManualScan()
+        runCurrent()
+        assertEquals(0, dataSource.manualScanCalls)
+
+        connJob.cancel()
+        scanJob.cancel()
+    }
 }
 
 private fun readyWifiPermission(
@@ -237,6 +313,7 @@ private class FakeWifiDataSource : WifiDataSource {
     var activeConnectionCollectors = 0
     var connectionStartCount = 0
     var activeScanCollectors = 0
+    var manualScanCalls = 0
     var nextManualScanResult = ManualScanResult.ACCEPTED
 
     override fun observeConnectedWifi(): Flow<WifiConnectionState> =
@@ -252,7 +329,10 @@ private class FakeWifiDataSource : WifiDataSource {
             .onStart { activeScanCollectors++ }
             .onCompletion { activeScanCollectors-- }
 
-    override fun triggerManualScan(): ManualScanResult = nextManualScanResult
+    override fun triggerManualScan(): ManualScanResult {
+        manualScanCalls++
+        return nextManualScanResult
+    }
 
     override fun getHardwareInfo(): WifiHardwareInfo = WifiHardwareInfo(
         supports24Ghz = true,

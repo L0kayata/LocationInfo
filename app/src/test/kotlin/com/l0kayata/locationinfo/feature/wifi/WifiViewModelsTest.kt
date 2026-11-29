@@ -138,6 +138,40 @@ class WifiViewModelsTest {
 
         job.cancel()
     }
+
+    @Test
+    fun wifiApDetailViewModel_showsConnectedInfoWhenApAbsentFromScanResults() = runTest(testDispatcher) {
+        val wifiRepo = TestWifiRepo()
+        wifiRepo.connectedWifiFlow.value = WifiConnectionState.Connected(
+            ConnectedWifiInfo(
+                ssid = "Hidden-Lab",
+                bssid = "11:22:33:44:55:66",
+                rssiDbm = -48,
+                frequencyMhz = 5745,
+                channel = 149,
+                band = WifiBand.BAND_5_GHZ,
+                wifiStandardLabel = "Wi-Fi 7 (11be)",
+                linkSpeedMbps = 2401,
+                txLinkSpeedMbps = 2401,
+                rxLinkSpeedMbps = 2401,
+                securityTypeLabel = "WPA3-SAE",
+            ),
+        )
+
+        val vm = WifiApDetailViewModel(
+            targetBssid = "11:22:33:44:55:66",
+            wifiRepository = wifiRepo,
+        )
+        val job = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        assertTrue(vm.uiState.value.hasAnyData)
+        assertTrue(vm.uiState.value.isConnectedAp)
+        assertFalse(vm.uiState.value.isCurrentlyVisibleInScan)
+        assertEquals("Hidden-Lab", vm.uiState.value.connectedInfo?.ssid)
+
+        job.cancel()
+    }
 }
 
 private fun sampleAp(

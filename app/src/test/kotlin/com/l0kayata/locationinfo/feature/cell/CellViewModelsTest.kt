@@ -135,6 +135,34 @@ class CellViewModelsTest {
 
         job.cancel()
     }
+
+    @Test
+    fun cellDetailViewModel_isolatesTargetSubscriptionAndHandlesMissingCell() = runTest(testDispatcher) {
+        val cellRepo = TestCellRepo()
+        val sim1 = SimSlotInfo(1, 0, "SIM 1", "中国移动", "460-00", isDefaultData = true)
+        val sim2 = SimSlotInfo(2, 1, "SIM 2", "中国联通", "460-01")
+        val sim1Cell = sampleNrCell("nr:id:460_00:555:627264", isServing = true)
+
+        cellRepo.subscriptionStatesFlow.value = mapOf(
+            1 to CellSubscriptionState(subscriptionId = 1, simSlot = sim1, servingCells = listOf(sim1Cell)),
+            2 to CellSubscriptionState(subscriptionId = 2, simSlot = sim2, servingCells = emptyList()),
+        )
+
+        val vm = CellDetailViewModel(
+            subId = 2,
+            cellKey = "nr:id:460_00:555:627264",
+            cellRepository = cellRepo,
+        )
+        val job = backgroundScope.launch { vm.uiState.collect {} }
+        runCurrent()
+
+        assertFalse(vm.uiState.value.hasCellSnapshot)
+        assertFalse(vm.uiState.value.isCurrentlyPresent)
+        assertNull(vm.uiState.value.cell)
+        assertEquals(sim2, vm.uiState.value.simSlot)
+
+        job.cancel()
+    }
 }
 
 private fun sampleNrCell(key: String, isServing: Boolean) = CellTowerInfo.Nr(
