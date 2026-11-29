@@ -47,7 +47,7 @@ class DefaultPermissionRepository(
             },
         ).stateIn(
             scope = externalScope,
-            started = SharingStarted.WhileSubscribed(5_000),
+            started = SharingStarted.WhileSubscribed(1_000),
             initialValue = _permissionState.value,
         )
 

@@ -212,8 +212,6 @@
     <!-- Cell Shell & Details -->
     <string name="cell_title">蜂窝基站</string>
     <string name="cell_detail_title">基站小区详情</string>
-    <string name="cell_detail_short_suffix">详情</string>
-    <string name="cell_missing_perm_notice">基站信息采集需要同时授予「精确位置」与「读取手机状态」权限。</string>
     <string name="cell_missing_phone_notice">缺少「读取手机状态」权限，无法读取多 SIM 卡槽与蜂窝网络状态。</string>
     <string name="cell_missing_fine_notice">当前可读取 SIM 与网络制式，但服务小区与邻区列表需要「精确位置」权限。</string>
     <string name="cell_action_refresh">立即刷新</string>
@@ -224,7 +222,6 @@
     <string name="cell_paused_notice">蜂窝基站采集已暂停，点击顶部播放按钮可恢复实时监听。</string>
     <string name="cell_no_sim_title">未检测到激活 SIM 卡</string>
     <string name="cell_no_sim_desc">请确认设备已插入 SIM 卡或已启用 eSIM 配置文件，且未处于完全停用状态。</string>
-    <string name="cell_sim_selector_title">选择 SIM 卡槽</string>
     <string name="cell_sim_default_data_badge">默认数据</string>
     <string name="cell_sim_esim_badge">eSIM</string>
     <string name="cell_sim_physical">实体 SIM</string>

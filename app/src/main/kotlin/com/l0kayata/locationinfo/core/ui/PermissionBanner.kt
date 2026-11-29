@@ -140,10 +140,10 @@ fun PermissionBanner(
 fun EmptyPermissionView(
     title: String,
     description: String,
+    modifier: Modifier = Modifier,
     @DrawableRes iconRes: Int = R.drawable.ic_warning,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
 ) {
     Card(
         modifier = modifier.fillMaxWidth(),
