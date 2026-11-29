@@ -381,5 +381,6 @@ private fun SimSlotInfo.mergeWith(telemetry: CellSubscriptionTelemetry?): SimSlo
         isRoaming = telemetry.isRoaming ?: isRoaming,
         operatorAlphaLong = telemetry.operatorAlphaLong ?: operatorAlphaLong,
         duplexModeLabel = telemetry.duplexModeLabel ?: duplexModeLabel,
+        cellBandwidthsKhz = telemetry.cellBandwidthsKhz.takeIf { it.isNotEmpty() } ?: cellBandwidthsKhz,
     )
 }

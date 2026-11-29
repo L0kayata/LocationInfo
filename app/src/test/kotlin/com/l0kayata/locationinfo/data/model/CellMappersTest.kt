@@ -269,6 +269,76 @@ class CellMappersTest {
     }
 
     @Test
+    fun buildCellTowerList_cleans3gppAllOnesNeighborSentinelsToPhysicalKeys() {
+        val raw = listOf(
+            RawCellEntry.Lte(
+                isRegistered = false,
+                connectionStatus = CELL_CONNECTION_NONE,
+                mcc = null,
+                mnc = null,
+                dbm = -97,
+                level = 3,
+                timestampMillis = 100L,
+                ci = CELL_INVALID_28BIT_ID, // 268435455 (0x0FFFFFFF)
+                pci = 264,
+                tac = CELL_INVALID_16BIT_ID, // 65535 (0xFFFF)
+                earfcn = 100,
+                bands = listOf(1),
+                rsrp = -97,
+            ),
+            RawCellEntry.Lte(
+                isRegistered = false,
+                connectionStatus = CELL_CONNECTION_NONE,
+                mcc = null,
+                mnc = null,
+                dbm = -99,
+                level = 3,
+                timestampMillis = 100L,
+                ci = CELL_INVALID_28BIT_ID,
+                pci = 294,
+                tac = CELL_INVALID_16BIT_ID,
+                earfcn = 100,
+                bands = listOf(1),
+                rsrp = -99,
+            ),
+            RawCellEntry.Nr(
+                isRegistered = false,
+                connectionStatus = CELL_CONNECTION_NONE,
+                mcc = null,
+                mnc = null,
+                dbm = -95,
+                level = 3,
+                timestampMillis = 100L,
+                nci = CELL_INVALID_36BIT_ID,
+                pci = 412,
+                tac = CELL_INVALID_24BIT_ID,
+                nrarfcn = 627264,
+            ),
+        )
+
+        val mapped = buildCellTowerList(raw)
+        assertEquals(3, mapped.size)
+
+        val lte1 = mapped[0] as CellTowerInfo.Lte
+        assertNull(lte1.ci)
+        assertNull(lte1.tac)
+        assertEquals("lte:phy:100:264", lte1.cellKey)
+        assertEquals("PCI 264", formatCellPrimaryId(lte1))
+
+        val lte2 = mapped[1] as CellTowerInfo.Lte
+        assertNull(lte2.ci)
+        assertNull(lte2.tac)
+        assertEquals("lte:phy:100:294", lte2.cellKey)
+        assertEquals("PCI 294", formatCellPrimaryId(lte2))
+
+        val nr = mapped[2] as CellTowerInfo.Nr
+        assertNull(nr.nci)
+        assertNull(nr.tac)
+        assertEquals("nr:phy:627264:412", nr.cellKey)
+        assertEquals("PCI 412", formatCellPrimaryId(nr))
+    }
+
+    @Test
     fun networkTypeAndOverrideLabels_map5gAndLteAccurately() {
         assertEquals("5G SA", resolveOverrideNetworkTypeLabel(networkType = 20, overrideNetworkType = 0))
         assertEquals("5G NSA", resolveOverrideNetworkTypeLabel(networkType = 13, overrideNetworkType = 3))

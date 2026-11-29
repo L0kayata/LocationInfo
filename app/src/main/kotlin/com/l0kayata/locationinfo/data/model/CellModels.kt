@@ -32,6 +32,7 @@ data class SimSlotInfo(
     val isRoaming: Boolean = false,
     val operatorAlphaLong: String? = null,
     val duplexModeLabel: String? = null,
+    val cellBandwidthsKhz: List<Int> = emptyList(),
 ) {
     val slotLabel: String
         get() = if (slotIndex >= 0) "SIM ${slotIndex + 1}" else "SIM"

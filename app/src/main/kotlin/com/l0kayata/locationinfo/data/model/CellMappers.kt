@@ -5,6 +5,12 @@ import java.util.Locale
 const val CELL_UNAVAILABLE_INT: Int = Int.MAX_VALUE
 const val CELL_UNAVAILABLE_LONG: Long = Long.MAX_VALUE
 
+// 3GPP / Modem HAL all-ones bitmask sentinels frequently emitted for neighbor cells
+const val CELL_INVALID_16BIT_ID: Int = 0xFFFF // 65535 (LTE TAC / WCDMA LAC / GSM LAC & CID)
+const val CELL_INVALID_24BIT_ID: Int = 0xFFFFFF // 16777215 (NR TAC)
+const val CELL_INVALID_28BIT_ID: Int = 0x0FFFFFFF // 268435455 (LTE CI / WCDMA CID)
+const val CELL_INVALID_36BIT_ID: Long = 0xFFFFFFFFFL // 68719476735L (NR NCI)
+
 const val CELL_CONNECTION_NONE: Int = 0
 const val CELL_CONNECTION_PRIMARY_SERVING: Int = 1
 const val CELL_CONNECTION_SECONDARY_SERVING: Int = 2
@@ -142,6 +148,18 @@ fun cleanPositiveInt(value: Int): Int? =
 fun cleanUnavailableLong(value: Long): Long? =
     value.takeIf { it in 0L until CELL_UNAVAILABLE_LONG }
 
+fun cleanNrNci(value: Long): Long? =
+    cleanUnavailableLong(value)?.takeIf { it < CELL_INVALID_36BIT_ID }
+
+fun cleanNrTac(value: Int): Int? =
+    cleanNonNegativeInt(value)?.takeIf { it < CELL_INVALID_24BIT_ID }
+
+fun clean28BitCellId(value: Int): Int? =
+    cleanNonNegativeInt(value)?.takeIf { it < CELL_INVALID_28BIT_ID }
+
+fun clean16BitAreaOrCellId(value: Int): Int? =
+    cleanNonNegativeInt(value)?.takeIf { it < CELL_INVALID_16BIT_ID }
+
 fun cleanSignalDbm(value: Int): Int? =
     value.takeIf { it != CELL_UNAVAILABLE_INT && it in -180..-10 }
 
@@ -260,9 +278,9 @@ fun buildCellTowerList(rawEntries: List<RawCellEntry>): List<CellTowerInfo> {
 
         when (entry) {
             is RawCellEntry.Nr -> {
-                val nci = cleanUnavailableLong(entry.nci)
+                val nci = cleanNrNci(entry.nci)
                 val pci = cleanNonNegativeInt(entry.pci)
-                val tac = cleanNonNegativeInt(entry.tac)
+                val tac = cleanNrTac(entry.tac)
                 val nrarfcn = cleanNonNegativeInt(entry.nrarfcn)
                 val ssRsrp = cleanSignalDbm(entry.ssRsrp)
                 val csiRsrp = cleanSignalDbm(entry.csiRsrp)
@@ -305,9 +323,9 @@ fun buildCellTowerList(rawEntries: List<RawCellEntry>): List<CellTowerInfo> {
             }
 
             is RawCellEntry.Lte -> {
-                val ci = cleanNonNegativeInt(entry.ci)
+                val ci = clean28BitCellId(entry.ci)
                 val pci = cleanNonNegativeInt(entry.pci)
-                val tac = cleanNonNegativeInt(entry.tac)
+                val tac = clean16BitAreaOrCellId(entry.tac)
                 val earfcn = cleanNonNegativeInt(entry.earfcn)
                 val rsrp = cleanSignalDbm(entry.rsrp)
                 val signalDbm = rsrp ?: cleanSignalDbm(entry.dbm)
@@ -350,8 +368,8 @@ fun buildCellTowerList(rawEntries: List<RawCellEntry>): List<CellTowerInfo> {
             }
 
             is RawCellEntry.Wcdma -> {
-                val cid = cleanNonNegativeInt(entry.cid)
-                val lac = cleanNonNegativeInt(entry.lac)
+                val cid = clean28BitCellId(entry.cid)
+                val lac = clean16BitAreaOrCellId(entry.lac)
                 val psc = cleanNonNegativeInt(entry.psc)
                 val uarfcn = cleanNonNegativeInt(entry.uarfcn)
                 val rscp = cleanSignalDbm(entry.dbm)
@@ -387,8 +405,8 @@ fun buildCellTowerList(rawEntries: List<RawCellEntry>): List<CellTowerInfo> {
             }
 
             is RawCellEntry.Gsm -> {
-                val cid = cleanNonNegativeInt(entry.cid)
-                val lac = cleanNonNegativeInt(entry.lac)
+                val cid = clean16BitAreaOrCellId(entry.cid)
+                val lac = clean16BitAreaOrCellId(entry.lac)
                 val bsic = cleanNonNegativeInt(entry.bsic)
                 val arfcn = cleanNonNegativeInt(entry.arfcn)
                 val rssi = cleanSignalDbm(entry.rssi) ?: cleanSignalDbm(entry.dbm)
@@ -532,6 +550,11 @@ fun formatBandwidthKhz(bandwidthKhz: Int?): String? {
     }
 }
 
+fun formatBandwidthsKhz(bandwidthsKhz: List<Int>): String? =
+    bandwidthsKhz.mapNotNull(::formatBandwidthKhz)
+        .takeIf { it.isNotEmpty() }
+        ?.joinToString(" + ")
+
 fun formatSignalDbm(dbm: Int?): String = dbm?.let { "$it dBm" } ?: "—"
 
 fun formatSignalDb(db: Int?): String = db?.let { "$it dB" } ?: "—"
@@ -539,7 +562,7 @@ fun formatSignalDb(db: Int?): String = db?.let { "$it dB" } ?: "—"
 fun formatServingCellSummary(cell: CellTowerInfo?): String? {
     if (cell == null) return null
     val idText = formatCellPrimaryId(cell)
-    val signalText = cell.signalDbm?.let { " ($it dBm)" } ?: ""
+    val signalText = cell.signalDbm?.let { " ($it\u00A0dBm)" } ?: ""
     return "${cell.rat.shortLabel} $idText$signalText"
 }
 

@@ -34,6 +34,7 @@ import com.l0kayata.locationinfo.data.model.CELL_CONNECTION_PRIMARY_SERVING
 import com.l0kayata.locationinfo.data.model.CellTowerInfo
 import com.l0kayata.locationinfo.data.model.SimSlotInfo
 import com.l0kayata.locationinfo.data.model.formatBandwidthKhz
+import com.l0kayata.locationinfo.data.model.formatBandwidthsKhz
 import com.l0kayata.locationinfo.data.model.formatCellBands
 import com.l0kayata.locationinfo.data.model.formatCellPrimaryId
 import com.l0kayata.locationinfo.data.model.formatSignalDb
@@ -378,6 +379,14 @@ private fun CellRfCard(
                     label = stringResource(R.string.cell_field_bands),
                     value = formatCellBands(cell),
                 )
+                if (cell.isServing) {
+                    formatBandwidthsKhz(simSlot?.cellBandwidthsKhz.orEmpty())?.let { bw ->
+                        KeyValueRow(
+                            label = stringResource(R.string.cell_field_bandwidth),
+                            value = bw,
+                        )
+                    }
+                }
             }
 
             is CellTowerInfo.Lte -> {
@@ -389,9 +398,11 @@ private fun CellRfCard(
                     label = stringResource(R.string.cell_field_bands),
                     value = formatCellBands(cell),
                 )
+                val bandwidthDisplay = formatBandwidthKhz(cell.bandwidthKhz)
+                    ?: if (cell.isServing) formatBandwidthsKhz(simSlot?.cellBandwidthsKhz.orEmpty()) else null
                 KeyValueRow(
                     label = stringResource(R.string.cell_field_bandwidth),
-                    value = formatBandwidthKhz(cell.bandwidthKhz),
+                    value = bandwidthDisplay,
                 )
             }
 

@@ -57,6 +57,7 @@ data class CellSubscriptionTelemetry(
     val isRoaming: Boolean? = null,
     val operatorAlphaLong: String? = null,
     val duplexModeLabel: String? = null,
+    val cellBandwidthsKhz: List<Int> = emptyList(),
     val cellInfoUnavailableReason: String? = null,
 )
 
@@ -229,12 +230,16 @@ class AndroidCellDataSource(
             val stateLabel = resolveServiceStateLabel(serviceState.state)
             val duplexLabel = resolveDuplexModeLabel(serviceState.duplexMode)
             val operatorLong = cleanNonBlankText(serviceState.operatorAlphaLong)
+            val bandwidths = runCatching {
+                serviceState.cellBandwidths.filter { it > 0 }
+            }.getOrDefault(emptyList())
             updateAndSend { state ->
                 state.copy(
                     serviceStateLabel = stateLabel,
                     isRoaming = serviceState.roaming,
                     operatorAlphaLong = operatorLong ?: state.operatorAlphaLong,
                     duplexModeLabel = duplexLabel,
+                    cellBandwidthsKhz = bandwidths,
                 )
             }
         }

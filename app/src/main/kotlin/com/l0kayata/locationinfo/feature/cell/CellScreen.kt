@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -234,8 +236,6 @@ fun CellScreen(
                     SimStatusCard(
                         sim = sim,
                         state = uiState.selectedState,
-                        canRefresh = uiState.canRefresh,
-                        onRefreshCellInfo = onRefreshCellInfo,
                     )
                 }
             }
@@ -350,7 +350,9 @@ private fun SimSlotSelectorBar(
     onSelectSubscription: (Int) -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         sims.forEach { sim ->
@@ -373,7 +375,9 @@ private fun SimSlotSelectorBar(
 
             Surface(
                 onClick = { onSelectSubscription(sim.subscriptionId) },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
                 shape = RoundedCornerShape(14.dp),
                 color = containerColor,
                 contentColor = contentColor,
@@ -424,13 +428,10 @@ private fun SimSlotSelectorBar(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SimStatusCard(
     sim: SimSlotInfo,
     state: CellSubscriptionState?,
-    canRefresh: Boolean,
-    onRefreshCellInfo: () -> Unit,
 ) {
     val networkBadgeTone = when {
         sim.overrideNetworkTypeLabel.startsWith("5G") -> BadgeTone.SUCCESS
@@ -535,29 +536,6 @@ private fun SimStatusCard(
                     MaterialTheme.colorScheme.primary
                 },
             )
-        }
-
-        FlowRow(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            TextButton(
-                onClick = onRefreshCellInfo,
-                enabled = canRefresh,
-                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-            ) {
-                Text(
-                    text = stringResource(
-                        if (refreshStatus == CellRefreshStatus.REFRESHING) {
-                            R.string.cell_action_refreshing
-                        } else {
-                            R.string.cell_action_refresh
-                        },
-                    ),
-                )
-            }
         }
     }
 }
