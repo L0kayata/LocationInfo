@@ -13,7 +13,7 @@
 2. **极简优雅（Zero Bloat）**：单 Gradle 模块、无注解处理器/KSP 依赖、无重型第三方框架；用 Kotlin 协程冷流（`callbackFlow`）统一封装所有系统监听器，天然实现按需启停与防泄漏。
 3. **纯净单向数据流（UDF）**：状态向下流动，事件向上传递；UI 层仅渲染不可变状态快照（`StateFlow`），不包含任何 Android 系统服务调用逻辑。
 4. **聚焦核心（Focused Scope）**：优先保证实时采集的准确性、完整性与可读性；暂不引入后台录制、离线回放、Canvas 复杂绘图、导出工具等非核心模块，但通过清晰的接口抽象预留自然扩展点。
-5. **真机安全调试与人工协同（Safe Device Testing）**：主力测试真机为临时 Root 设备，调试与验证过程必须严格谨慎，严禁执行重启（如 `adb reboot`）、修改系统分区/系统级配置或任何高危操作，所有调试行为仅专注于本 App 本身的安装、运行、界面与日志验证；此外，OriginOS 对系统权限弹窗、USB 安装确认框及系统设置页等受保护界面会拦截模拟点击，凡调试中弹出此类弹窗或需要变更系统设置时，必须在 Agent 界面立即明确提醒用户手动点击操作，不得静默卡死或盲目重试。
+5. **真机安全调试与人工协同（Safe Device Testing）**：主力测试真机为临时 Root 设备，调试与验证过程必须严格谨慎，严禁执行重启（如 `adb reboot`）、修改系统分区/系统级配置或任何高危操作，所有调试行为仅专注于本 App 本身的安装、运行、界面与日志验证；此外，OriginOS 对系统权限弹窗、USB 安装确认框、系统设置页等受保护界面会拦截模拟点击，并默认拦截 `am instrument` 的后台测试 Activity 启动，凡调试中弹出受保护弹窗或需要变更系统设置时，必须在 Agent 界面立即明确提醒用户手动操作，真机回归验证以 `android layout`、`android screen`、`dumpsys` 与 `logcat` 为主。
 
 ### 1.2 现代 API 强制约定（禁止废弃 API）
 
@@ -118,13 +118,11 @@
 | **GMS 定位对比** | `com.google.android.gms:play-services-location` | 官方 `FusedLocationProviderClient`，与原生 `LocationManager` 并行采集对比；经 `GoogleApiAvailability` 校验后按需激活 |
 | **Wi-Fi 采集** | `ConnectivityManager` + `WifiManager`（API 35+） | 现代无废弃 API 路径，支持 Wi-Fi 7 / MLO 与免广播回调扫描 |
 | **基站采集** | `TelephonyManager` + `SubscriptionManager`（API 35+） | 现代 `TelephonyCallback` + 异步 `requestCellInfoUpdate`，原生支持多 SIM 与 5G NR |
-| **图标与视觉** | `androidx.compose.material:material-icons-extended`（按需选用或矢量 Drawable） | 提供精准的卫星、Wi-Fi、信号塔、权限等 Material Symbols 图标（注：优先使用少量自定义精简 Vector Drawable 或按 R8 裁剪） |
+| **图标与视觉** | 自定义精简 Material Symbols Vector Drawable | 零额外图标库依赖，避免引入 `material-icons-extended` 增大 APK 体积与编译耗时 |
 
-### 增量依赖规划（基于现有 `gradle/libs.versions.toml`）
-现有模板已包含 Compose BOM、Material 3、Lifecycle、Navigation 3、Kotlin Serialization 与测试框架，后续仅需最小化增补：
-- `play-services-location`（GMS `FusedLocationProviderClient` 与 `GoogleApiAvailability`）
-- `kotlinx-coroutines-play-services`（可选，仅在需要 `await()` 挂起 GMS `Task` 时引入）
-- `material-icons-extended`（或仅使用项目内极简 Vector Drawable，避免增加 Debug APK 体积——**推荐优先使用自定义 Material Symbols Vector XML，保持依赖极简**）
+### 依赖清单（`gradle/libs.versions.toml`）
+在核心 Jetpack（Compose BOM、Material 3、Lifecycle、Navigation 3、Kotlin Serialization）与测试框架（JUnit 4、`kotlinx-coroutines-test`、AndroidX Compose UI Test）之上，仅额外引入：
+- `com.google.android.gms:play-services-location`（GMS `FusedLocationProviderClient` 与 `GoogleApiAvailability`）
 
 ---
 
@@ -216,7 +214,7 @@ sequenceDiagram
   - `GnssMeasurementsEvent` 与 `NMEA` 可能以每秒数十条频率回调：`GnssMeasurementsEvent` 在 `GnssRepository` 层采用首帧即时发射 + `250ms` 合并限频（`conflate`），`NMEA` 原始冷流在 `NmeaStreamViewModel` 层维护按页面生命周期自动释放的 200 条固定容量环形缓冲并按 `250ms` 合并刷新 UI，避免 Compose 过度重组。
   - `GnssStatus`、`Location`、`WifiInfo`、`CellInfo` 均按最新状态覆盖（`conflate()`），始终保证 UI 渲染最新值。
 - **防级联超时与按需释放**：
-  - `ViewModel` 统一使用 `SharingStarted.WhileSubscribed(5_000)`；`Repository` 底层共享流采用短窗口（如 `WhileSubscribed(1_000)`）承接 Tab 瞬时切换，派生摘要流使用 `WhileSubscribed(0)`，避免多层 `5s` 叠加导致退后台释放延迟。
+  - `ViewModel` 统一使用 `SharingStarted.WhileSubscribed(5_000)`；`Repository` 底层共享流（含 `DefaultPermissionRepository`、`DefaultGnssRepository`、`DefaultWifiRepository`、`DefaultCellRepository`）采用短窗口（`WhileSubscribed(1_000)`）承接 Tab 瞬时切换，派生摘要流使用 `WhileSubscribed(0)`，避免多层 `5s` 叠加导致退后台释放延迟。
 - **GNSS 引擎共享保活（真机验证结论）**：
   - Android 15 实机上 `GnssStatus.Callback` 与 `OnNmeaMessageListener` 属于被动监听器，自身不会拉起或维持 GNSS 硬件运行；若在进入 `SatelliteDetailScreen` 或 `NmeaStreamScreen` 后上游 `FRAMEWORK_GPS` 超时释放，卫星状态与 NMEA 流将在约 6 秒后中断（而 `GnssMeasurementsEvent` 可独立维持硬件采集）。
   - 因此 `DefaultGnssRepository` 维护单一共享的内部 `gpsEngineFlow`（`WhileSubscribed(0, replayExpirationMillis = 0)`），由 `FRAMEWORK_GPS`、`gnssStatus` 与 `observeNmeaStream()` 共同复用同一条 `LocationManager.GPS_PROVIDER` 注册：既保证进入二级详情页后持续实时更新、不重复注册 GPS 监听，又保证点击暂停或退后台后立即彻底释放硬件。
@@ -271,11 +269,12 @@ app/src/main/kotlin/com/l0kayata/locationinfo/
 │       ├── GnssRepository.kt
 │       ├── WifiRepository.kt
 │       └── CellRepository.kt
-└── feature/
-    ├── overview/                       # 概览 Tab（权限、硬件开关、三模块实时摘要）
-    ├── gnss/                           # GNSS Tab + NMEA 流页 + 原始观测值页 + 卫星详情页
-    ├── wifi/                           # Wi-Fi Tab + 单 AP 详情页
-    └── cell/                           # 基站 Tab + 单基站详情页
+├── feature/
+│   ├── overview/                       # 概览 Tab（权限、硬件开关、三模块实时摘要）
+│   ├── gnss/                           # GNSS Tab + NMEA 流页 + 原始观测值页 + 卫星详情页
+│   ├── wifi/                           # Wi-Fi Tab + 单 AP 详情页
+│   └── cell/                           # 基站 Tab + 单基站详情页
+└── ui/theme/                           # Material 3 浅/深色配色、等宽数字排版样式与主题入口
 ```
 
 ---
@@ -305,7 +304,7 @@ app/src/main/kotlin/com/l0kayata/locationinfo/
 - 统一管理全部运行时权限（`ACCESS_FINE_LOCATION`、`ACCESS_COARSE_LOCATION`、`READ_PHONE_STATE`）以及硬件开关状态（系统位置服务总开关 `LocationManager.isLocationEnabled`、Wi-Fi 开关 `WifiManager.isWifiEnabled`）。
 - **全局一次性申请**：不分模块拆分请求流程，通过单次 `RequestMultiplePermissions` 一键申请全部未授予的运行时权限（遵循 Android 12+ 规则：申请或升级 `ACCESS_FINE_LOCATION` 时同时携带 `ACCESS_COARSE_LOCATION`）；缺失权限时使用全局统一的 **内联权限引导条/卡片** 提示原因、一键授权及永久拒绝后跳转系统应用设置页的快捷入口（永久拒绝判定仅检查尚未授予的核心权限 `ACCESS_FINE_LOCATION` / `READ_PHONE_STATE`，避免仅授予大致位置时误判）。
 - **精确位置校验与部分授权守卫**：定位/GNSS/Wi-Fi 扫描与基站采集严格校验 `ACCESS_FINE_LOCATION`（仅授予大致位置时引导升级为精确位置）；用户若仅部分授权（如授予位置但拒绝 `READ_PHONE_STATE`），各 `DataSource` 订阅前自行守卫所需权限，未受影响的模块正常运行、缺权模块优雅降级，杜绝 `SecurityException`。
-- **实时与生命周期同步**：每次 `ON_RESUME` 自动重新校验权限与系统开关，并在前台活跃期间通过 `callbackFlow` + `Context.RECEIVER_NOT_EXPORTED` 监听 `LocationManager.MODE_CHANGED_ACTION` 与 `WifiManager.WIFI_STATE_CHANGED_ACTION`，实现开关切换即时响应且退后台自动解绑。
+- **实时与生命周期同步**：每次 `ON_RESUME` 自动重新校验权限与系统开关，并在前台活跃期间通过 `callbackFlow` + `Context.RECEIVER_NOT_EXPORTED` 监听 `LocationManager.MODE_CHANGED_ACTION` 与 `WifiManager.WIFI_STATE_CHANGED_ACTION`，实现开关切换即时响应且退后台自动解绑；同时通过 `android:dataExtractionRules` 排除本地权限申请记录（`location_info_permissions.xml`），防止换机迁移后将首次安装误判为永久拒绝。
 
 ### 6.3 概览模块（`feature/overview`）
 
