@@ -1,3 +1,5 @@
+import java.io.StringReader
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -5,6 +7,29 @@ plugins {
   alias(libs.plugins.compose.compiler)
   alias(libs.plugins.kotlin.serialization)
 }
+
+val keystoreProperties = Properties().apply {
+  val keystoreFile = rootProject.layout.projectDirectory.file("keystore.properties")
+  val content = providers.fileContents(keystoreFile).asText.orNull
+  if (content != null) {
+    load(StringReader(content))
+  }
+}
+
+fun signingProp(propKey: String, envKey: String): String? {
+  return keystoreProperties.getProperty(propKey)?.takeIf { it.isNotBlank() }
+    ?: providers.environmentVariable(envKey).orNull?.takeIf { it.isNotBlank() }
+}
+
+val releaseStoreFilePath = signingProp("storeFile", "RELEASE_STORE_FILE")
+val releaseStorePassword = signingProp("storePassword", "RELEASE_STORE_PASSWORD")
+val releaseKeyAlias = signingProp("keyAlias", "RELEASE_KEY_ALIAS")
+val releaseKeyPassword = signingProp("keyPassword", "RELEASE_KEY_PASSWORD")
+val hasReleaseSigning =
+  releaseStoreFilePath != null &&
+    releaseStorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
 
 android {
   namespace = "com.l0kayata.locationinfo"
@@ -14,14 +39,27 @@ android {
     minSdk = 35
     targetSdk = 35
     versionCode = 1
-    versionName = "1.0"
+    versionName = "1.0.0"
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+  }
+
+  signingConfigs {
+    if (hasReleaseSigning) {
+      create("release") {
+        storeFile = rootProject.file(releaseStoreFilePath!!)
+        storePassword = releaseStorePassword
+        keyAlias = releaseKeyAlias
+        keyPassword = releaseKeyPassword
+      }
+    }
   }
 
   buildTypes {
     release {
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+      signingConfigs.findByName("release")?.let { signingConfig = it }
     }
   }
   compileOptions {
@@ -31,7 +69,7 @@ android {
   buildFeatures {
     compose = true
     aidl = false
-    buildConfig = false
+    buildConfig = true
     shaders = false
   }
 

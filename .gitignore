@@ -9,3 +9,9 @@
 .cxx
 .kotlin/
 .claude/
+
+# Release signing secrets & local release staging outputs
+/keystore.properties
+*.jks
+*.keystore
+/release/

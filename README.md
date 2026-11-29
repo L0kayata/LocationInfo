@@ -51,7 +51,26 @@ Prerequisites: JDK 17+ (JDK 21 recommended) and Android SDK with Platform 36 (`c
 
 # Install debug build on a connected Android 15+ device
 ./gradlew installDebug
+
+# Build signed release APK (requires keystore.properties or RELEASE_* env vars)
+./gradlew assembleRelease
 ```
+
+### Release Signing
+
+Copy `keystore.properties.example` to `keystore.properties` (gitignored) and provide your keystore path, alias, and passwords, or pass them via environment variables (`RELEASE_STORE_FILE`, `RELEASE_STORE_PASSWORD`, `RELEASE_KEY_ALIAS`, `RELEASE_KEY_PASSWORD`).
+
+### App Icon Generation
+
+The adaptive launcher icon and mipmap `.webp` assets are generated directly from the bottom-bar vector drawables using [scripts/generate_app_icon.py](./scripts/generate_app_icon.py):
+
+```bash
+python scripts/generate_app_icon.py
+```
+
+## Changelog
+
+See [CHANGELOG.md](./CHANGELOG.md) for version history and release notes.
 
 ## Tech Stack
 

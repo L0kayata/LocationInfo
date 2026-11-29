@@ -306,4 +306,5 @@
     <!-- Common -->
     <string name="value_placeholder">—</string>
     <string name="location_disabled_notice">系统位置服务已关闭，GNSS 定位、Wi-Fi 扫描与基站采集将无法获取位置相关数据。</string>
+    <string name="app_version_footer">LocationInfo v%1$s · MPL-2.0</string>
 </resources>
