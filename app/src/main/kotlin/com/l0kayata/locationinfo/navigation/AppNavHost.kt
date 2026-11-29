@@ -25,7 +25,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.l0kayata.locationinfo.core.permission.rememberPermissionActions
 import com.l0kayata.locationinfo.di.LocalAppContainer
-import com.l0kayata.locationinfo.feature.cell.CellDetailScreen
+import com.l0kayata.locationinfo.feature.cell.CellDetailRoute
 import com.l0kayata.locationinfo.feature.cell.CellRoute
 import com.l0kayata.locationinfo.feature.gnss.GnssRawRoute
 import com.l0kayata.locationinfo.feature.gnss.GnssRoute
@@ -128,8 +128,10 @@ fun AppNavHost(
                 }
                 entry<CellKey> {
                     CellRoute(
-                        permissionState = permissionState,
                         permissionActions = permissionActions,
+                        onOpenCellDetail = { subId, cellKey ->
+                            backStack.add(CellDetailKey(subId = subId, cellKey = cellKey))
+                        },
                     )
                 }
                 entry<NmeaStreamKey> {
@@ -152,7 +154,7 @@ fun AppNavHost(
                     )
                 }
                 entry<CellDetailKey> { key ->
-                    CellDetailScreen(
+                    CellDetailRoute(
                         subId = key.subId,
                         cellKey = key.cellKey,
                         onNavigateBack = navigateBack,

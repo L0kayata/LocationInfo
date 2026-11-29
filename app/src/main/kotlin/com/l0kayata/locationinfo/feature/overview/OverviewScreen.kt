@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -175,15 +176,36 @@ fun OverviewScreen(
                     },
                     onClick = { onSelectTab(CellKey) },
                 ) {
-                    KeyValueRow(
-                        label = stringResource(R.string.overview_cell_sim_label),
-                        value = uiState.cellSummary.activeSimSummary,
-                        monospaceValue = false,
-                    )
-                    KeyValueRow(
-                        label = stringResource(R.string.overview_cell_serving_label),
-                        value = uiState.cellSummary.servingCellSummary,
-                    )
+                    val simSummaries = uiState.cellSummary.simSummaries
+                    if (simSummaries.size > 1) {
+                        simSummaries.forEachIndexed { index, sim ->
+                            if (index > 0) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(vertical = 4.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                                )
+                            }
+                            KeyValueRow(
+                                label = sim.slotLabel,
+                                value = sim.simSummary.removePrefix("${sim.slotLabel} · "),
+                                monospaceValue = false,
+                            )
+                            KeyValueRow(
+                                label = stringResource(R.string.overview_cell_sim_serving_label, sim.slotLabel),
+                                value = sim.servingCellSummary,
+                            )
+                        }
+                    } else {
+                        KeyValueRow(
+                            label = stringResource(R.string.overview_cell_sim_label),
+                            value = uiState.cellSummary.activeSimSummary,
+                            monospaceValue = false,
+                        )
+                        KeyValueRow(
+                            label = stringResource(R.string.overview_cell_serving_label),
+                            value = uiState.cellSummary.servingCellSummary,
+                        )
+                    }
                 }
             }
         }
