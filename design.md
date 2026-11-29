@@ -260,7 +260,8 @@ app/src/main/kotlin/com/l0kayata/locationinfo/
 │   │   ├── GnssMappers.kt              # 纯 Kotlin 频段解析、防碰撞 signalKey 生成、NMEA 解析与格式化
 │   │   ├── WifiModels.kt               # ConnectedWifiInfo / WifiApInfo / WifiScanState / WifiMloLinkInfo
 │   │   ├── WifiMappers.kt              # 纯 Kotlin 频段/信道换算、WifiSsid 解码、BSSID 归一化与去重
-│   │   └── CellModels.kt               # SimSlotInfo / CellTowerInfo (sealed: Nr/Lte/Wcdma/Gsm/Unknown)
+│   │   ├── CellModels.kt               # SimSlotInfo / CellTowerInfo (sealed: Nr/Lte/Wcdma/Gsm/Other)
+│   │   └── CellMappers.kt              # 纯 Kotlin 哨兵值清洗、防碰撞 cellKey、服务/邻区划分与格式化
 │   ├── source/
 │   │   ├── AndroidLocationDataSource.kt
 │   │   ├── GmsLocationDataSource.kt
@@ -446,19 +447,19 @@ sealed interface CellTowerInfo {
 }
 ```
 
-- **哨兵值统一清洗**：在 `AndroidCellDataSource` 映射层将所有返回 `CellInfo.UNAVAILABLE`（`Int`）及 `CellInfo.UNAVAILABLE_LONG`（`Long`，如 5G `nci`）的标识与信号字段统一转为 `null`；`mcc`/`mnc` 仅使用可空现代 API `mccString`/`mncString`。排序时 `signalDbm == null` 置底，UI 显示 `—`。
+- **哨兵值统一清洗**：在 `CellMappers` 纯 Kotlin 映射层中，除将所有返回 `CellInfo.UNAVAILABLE`（`Int`）及 `CellInfo.UNAVAILABLE_LONG`（`Long`，如 5G `nci`）的标识与信号字段统一转为 `null` 外，亦将真机 Modem 邻区常见的 3GPP 全 1 无效位掩码哨兵（LTE `CI = 0x0FFFFFFF (268435455)` / `TAC = 0xFFFF (65535)`、NR `NCI = 0xFFFFFFFFF` / `TAC = 0xFFFFFF`、WCDMA `CID = 0x0FFFFFFF` / `LAC = 0xFFFF`、GSM `CID/LAC = 0xFFFF`）统一清洗为 `null`，避免伪全局 ID 覆盖物理标识兜底；`mcc`/`mnc` 仅使用可空现代 API `mccString`/`mncString`。排序时 `signalDbm == null` 置底，UI 显示 `—`。
 - **`cellKey` 稳定生成与防碰撞规则**：
   - **有全局 ID**：`"{rat}:id:{mcc}_{mnc}:{nci/ci/cid}:{arfcn}"`（缺失字段以 `_` 占位，兼顾跨制式/跨 PLMN 与 CA 多载波区分）；
   - **邻区兜底（无全局 ID）**：按制式取物理标识与频点——NR `nr:phy:{nrarfcn}:{pci}`、LTE `lte:phy:{earfcn}:{pci}`、WCDMA `wcdma:phy:{uarfcn}:{psc}`、GSM `gsm:phy:{arfcn}:{bsic}`、Other `other:{typeName}`（缺失以 `_` 占位）；
   - **防碰撞兜底**：单帧映射内若相同基础 key 重复出现，按序追加 `#{index}`（首条无后缀），确保 `LazyColumn(key = { it.cellKey })` 在 Modem 异常上报或缺失物理标识时永不崩溃。
 
 #### 功能设计
-1. **多 SIM 切换栏**：通过 `SubscriptionManager.activeSubscriptionInfoList` 动态生成 SIM1 / SIM2 选择标签（单卡时直接展示运营商与制式概览），切换时通过 `flatMapLatest` 绑定对应 `subId` 的 `TelephonyManager`。
-2. **双通道实时更新**：
-   - 订阅 `TelephonyCallback`（`CellInfoListener` + `DisplayInfoListener` + `ServiceStateListener`）自动接收基站切换与信号变化。
-   - 顶部提供 **立即刷新按钮**，调用 `requestCellInfoUpdate(executor, callback)` 主动向 Modem 请求最新邻区与服务小区数据。
+1. **多 SIM 并行观测与零闪烁切换**：通过 `SubscriptionManager.addOnSubscriptionsChangedListener` 实时监听激活 SIM 卡槽（默认自动选中默认数据卡），`DefaultCellRepository` 对所有激活 `subId` 通过 `createForSubscriptionId` 并行维护轻量 `TelephonyCallback` 流，既直接驱动概览页多 SIM 服务小区实时聚合，又使基站主页双卡切换即时无空白；暂停或退后台后通过 `flatMapLatest` 与 `WhileSubscribed` 彻底解绑所有 SIM 回调。
+2. **双通道实时更新与部分授权降级**：
+   - 订阅 `TelephonyCallback`（`CellInfoListener` + `DisplayInfoListener` + `ServiceStateListener`）自动接收基站切换、5G SA/NSA/LTE+ 显示制式、双工模式与 `ServiceState.cellBandwidths` 信道带宽补充，并在首次订阅时主动调用一次 `requestCellInfoUpdate`；当仅授予 `READ_PHONE_STATE` 而缺少精确位置权限或位置开关关闭时，自动降级为仅注册 `DisplayInfoListener` + `ServiceStateListener`，保持 SIM 卡槽与网络制式可见。
+   - 顶部与服务小区区提供 **立即刷新按钮**，调用 `requestCellInfoUpdate(executor, callback)`（带超时保护）主动向 Modem 请求最新邻区与服务小区数据，并按最新时间戳与回调流合并。
 3. **清晰分区展示**：
-   - 将列表自动划分为 **服务小区（Registered / Serving）** 与 **邻区（Neighbors）** 两组，统一以等宽数字字体（`FontFamily.Monospace`）展示关键 ID（NCI / CI / PCI / TAC / ARFCN）与信号值（RSRP / RSRQ / SINR），点击进入 `CellDetailKey` 查看全字段。
+   - 将列表自动划分为 **服务小区（Registered / Serving，按主服务 → 辅服务 → 已注册排序）** 与 **邻区（Neighbors，支持按制式筛选）** 两组，统一以等宽数字字体（`FontFamily.Monospace`）展示关键 ID（NCI / CI / PCI / TAC / ARFCN）与信号值（RSRP / RSRQ / SINR），点击进入 `CellDetailKey` 查看全字段（目标小区暂离最新帧时保留最后快照并提示非最新帧）。
 
 ---
 
