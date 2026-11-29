@@ -3,12 +3,14 @@ package com.l0kayata.locationinfo.feature.overview
 import com.l0kayata.locationinfo.core.model.GmsAvailabilityStatus
 import com.l0kayata.locationinfo.core.model.PermissionState
 import com.l0kayata.locationinfo.core.permission.PermissionRepository
+import com.l0kayata.locationinfo.data.model.CellSubscriptionState
 import com.l0kayata.locationinfo.data.model.GnssHardwareInfo
 import com.l0kayata.locationinfo.data.model.GnssStatusSnapshot
 import com.l0kayata.locationinfo.data.model.LocationSourceType
 import com.l0kayata.locationinfo.data.model.NmeaRecord
 import com.l0kayata.locationinfo.data.model.ProviderState
 import com.l0kayata.locationinfo.data.model.RawMeasurementSnapshot
+import com.l0kayata.locationinfo.data.model.SimSlotInfo
 import com.l0kayata.locationinfo.data.model.WifiConnectionState
 import com.l0kayata.locationinfo.data.model.WifiHardwareInfo
 import com.l0kayata.locationinfo.data.model.WifiScanState
@@ -160,4 +162,14 @@ private class FakeWifiRepository(initial: WifiOverviewSummary) : WifiRepository 
 
 private class FakeCellRepository(initial: CellOverviewSummary) : CellRepository {
     override val overviewSummary: StateFlow<CellOverviewSummary> = MutableStateFlow(initial)
+    override val activeSims: StateFlow<List<SimSlotInfo>> = MutableStateFlow(emptyList())
+    override val selectedSubId: StateFlow<Int?> = MutableStateFlow(null)
+    override val subscriptionStates: StateFlow<Map<Int, CellSubscriptionState>> = MutableStateFlow(emptyMap())
+    override val selectedSubscriptionState: StateFlow<CellSubscriptionState?> = MutableStateFlow(null)
+    override val isPaused: StateFlow<Boolean> = MutableStateFlow(false)
+
+    override fun selectSubscription(subscriptionId: Int) = Unit
+    override fun setPaused(paused: Boolean) = Unit
+    override fun togglePause() = Unit
+    override fun refreshCellInfo(subscriptionId: Int?) = Unit
 }
